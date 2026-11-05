@@ -30,19 +30,19 @@ GROQ_API_KEY=your_key python run.py   # free key: https://console.groq.com/keys
 
 Then open http://localhost:7860.
 
-## 📖 Overview
+## Approach
 
-General-purpose LLMs are good storytellers, but they drift: names change, the rules of the world get broken, and the tone wanders. **Mood Story RAG** keeps a story on track with:
+General-purpose LLMs are good storytellers, but they drift: names change, the rules of the world get broken, and the tone wanders. This app keeps a story on track with:
 
 - **Retrieval (RAG):** upload your world's lore (PDF, TXT or Markdown). It is chunked, embedded and indexed with FAISS, and the most relevant passages are fed to every chapter as canon.
 - **Story memory:** a running summary and a cast list with fixed character descriptions, reused by both the writer and the illustrator.
 - **A structured prompt:** genre, mood and explicit rules ("something must happen", "never reuse phrases from earlier chapters"), measured against the old prompt below.
 
-Each chapter streams in within a few seconds, gets its own illustration, can be narrated aloud, and ends with three suggested directions for the next one.
+Each chapter streams in, gets its own illustration, can be narrated aloud, and ends with three suggested directions for the next one.
 
 **New here?** In the app, press **Read an example** for a finished three-chapter story, or **Try a sample world** to write in a ready-made world with its lore loaded.
 
-## ✨ Features
+## Features
 
 - **Episodic stories:** start from a premise, then continue chapter by chapter with your own direction or one of three suggested choices.
 - **Lore-grounded generation:** multiple lore files, overlapping chunks, cosine-similarity retrieval with `all-MiniLM-L6-v2` + FAISS. Chapters that used lore are marked.
@@ -51,7 +51,7 @@ Each chapter streams in within a few seconds, gets its own illustration, can be 
 - **Live streaming, narration (gTTS) and export** to Markdown + images in a `.zip`.
 - **Built for a public demo:** model fallbacks, per-visitor daily limits, input size limits enforced on the server, automatic cleanup of generated files.
 
-## 🏗️ Architecture
+## Architecture
 
 ```mermaid
 graph TD
@@ -74,11 +74,11 @@ graph TD
     Story --> TTS[gTTS narration]
 ```
 
-## 📊 Evaluation
+## Evaluation
 
 Scripts and full results are in [`eval/`](eval/).
 
-**Retrieval** ([`eval/rag_eval.py`](eval/rag_eval.py)): 30 paraphrased questions over two lore files written with deliberately look-alike details (two queens, two guardians, two bakeries), so retrieval has to tell similar passages apart. The app's setting retrieves the answering passage in the top 4 for **83%** of questions while sending only 22% of the lore to the model. Overlapping chunks helped at every chunk size; `bge-small` was not consistently better than MiniLM at this sample size, so the smaller model stayed.
+**Retrieval** ([`eval/rag_eval.py`](eval/rag_eval.py)): 30 paraphrased questions over two lore files written with deliberately look-alike details (two queens, two guardians, two bakeries), so retrieval has to tell similar passages apart. The app's setting retrieves the answering passage in the top 4 for **83%** of questions while sending 22% of the lore to the model. Random chunks score 29% and BM25 keyword search scores 87% at the same chunking. Overlapping chunks raised recall@4 at every chunk size, though some of those gaps are within noise; `bge-small` was not consistently better than MiniLM at this sample size, so the smaller model stayed.
 
 **Prompt redesign** ([`eval/story_eval.py`](eval/story_eval.py)): old vs new prompt, 12 premises × 2 chapters each, same seeds, Llama-3.2-3B. Scored with simple text statistics and a zero-shot classifier (`bart-large-mnli`), so these are proxies for comparing versions, not absolute quality.
 
@@ -91,25 +91,32 @@ Scripts and full results are in [`eval/`](eval/).
 
 **The LoRA adapter.** The original college project fine-tuned Llama-3.2-3B with LoRA. Testing it with fixed seeds showed its output was *identical* to the base model's: its weight update is about 0.007% of the base weights, so it was effectively untrained. Rather than claim a fine-tune that does nothing, the app uses a stronger hosted model; adapter support stays available for the local backend (`ADAPTER_REPO`), with a toggle to compare base and fine-tuned output side by side.
 
-## 🧭 Design decisions
+## Design decisions
 
-- **Text on Groq's free tier.** gpt-oss-120b writes a chapter in 2–4 seconds at no cost to visitors, so the demo needs no sign-in. The JSON analysis runs on the smaller gpt-oss-20b, which also keeps it off the story model's rate limit; Groq's limits are per model, so a rate-limited model falls back to the next one.
-- **Images on the Space's own CPU.** There is no free hosted image API, so SD-Turbo draws each picture in a single step (under a minute on the free CPU), one at a time. The text is shown first and the picture fills in after. Stable Diffusion reads only 77 prompt tokens, so prompts lead with the core art style, then the scene with each character's look.
+- **Text on Groq's free tier.** gpt-oss-120b writes chapters at no cost to visitors, so the demo needs no sign-in. The JSON analysis runs on the smaller gpt-oss-20b, which also keeps it off the story model's rate limit; Groq's limits are per model, so a rate-limited model falls back to the next one.
+- **Images on the server's own CPU.** The hosted image options need paid credits or a GPU, so SD-Turbo draws each picture in a single step on the CPU, one at a time. The text is shown first and the picture fills in after. Stable Diffusion reads only 77 prompt tokens, so prompts lead with the core art style, then the scene with each character's look.
 - **Never switch models mid-chapter.** Fallbacks happen only before any text has streamed, so a chapter never has a seam where the voice changes.
 - **Safety in layers.** Unacceptable premises are refused, the writer is told to keep things general-audience, and illustration prompts are written by the model from the chapter, so a visitor's text never goes straight to the image model.
 
-## 🚀 Run locally
+## Limitations and what didn't work
 
-```bash
-git clone https://github.com/RohanBabbar/mood-story-rag.git
-cd mood-story-rag
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # then add your Groq API key
-python run.py
-```
+- **Retrieval does not beat keyword search at top 4.** MiniLM + FAISS scores 83% and BM25 87%, which is within noise. Its clear gain is on the first result (57% vs 40%).
+- **The evaluation is small.** It uses 30 questions over 1,588 words of lore, and the same files were used to choose the settings, so there is no held-out set.
+- **Lore use in the stories is not measured.** The evaluation checks that the right passage is retrieved, not that the chapter stays faithful to it.
+- **The prompt results come from a different model.** They were measured on Llama-3.2-3B, and the live demo runs gpt-oss-120b. Requested mood did not improve (46% to 42%, within noise).
+- **Pictures are rough.** One SD-Turbo step on a CPU limits quality, and prompts are limited to 77 tokens, so details can be lost or not match the chapter.
+- **The LoRA fine-tune didn't work** (see [Evaluation](#evaluation)). Better image models were ruled out because they need paid credits or more GPU than free hosting allows.
 
-Open http://localhost:7860. A free Groq key is at [console.groq.com/keys](https://console.groq.com/keys). The first illustration downloads SD-Turbo (~5 GB).
+## What I'd try next
+
+- Combine BM25 and MiniLM (hybrid search), then compare on a larger question set with held-out lore.
+- Retest `bge-small`, which scored 93% vs 83% at the app's chunking on this small set.
+- Measure lore faithfulness by comparing chapters written with and without retrieval.
+- Re-run the prompt evaluation on gpt-oss-120b.
+
+## Development
+
+Use the commands under [How to run](#how-to-run), or put your key in a `.env` file (`cp .env.example .env`). The first illustration downloads SD-Turbo.
 
 ### Tests
 
@@ -118,11 +125,11 @@ pip install -r requirements-dev.txt
 ruff check . && pytest
 ```
 
-The tests replace every model with a small fake, so they run in a couple of seconds with no network or API keys. CI runs them on every pull request.
+The tests replace every model with a small fake, so they run with no network or API keys. CI runs them on every pull request.
 
 ### Dependencies
 
-`requirements*.txt` are lock files with every package pinned, so local runs and the Space install exactly the same versions. Edit the matching `requirements*.in` file instead, then regenerate the lock with the command at the top of the `.txt` file (needs `pip install -r requirements-dev.txt`). To upgrade a single package, add `--upgrade-package <name>` to that command.
+`requirements*.txt` are lock files with every package pinned, so local runs and the deployed app install exactly the same versions. Edit the matching `requirements*.in` file instead, then regenerate the lock with the command at the top of the `.txt` file (needs `pip install -r requirements-dev.txt`). To upgrade a single package, add `--upgrade-package <name>` to that command.
 
 ### Running every model on your own machine
 
@@ -133,9 +140,9 @@ pip install -r requirements-local.txt
 MODEL_BACKEND=local python run.py
 ```
 
-## ☁️ Deploy
+## Deploy
 
-The live demo runs on [Modal](https://modal.com): a 4-core CPU container that starts when someone opens the page and shuts down after 5 idle minutes, which fits in the free Starter plan's $30 of monthly credits. The first visit after a pause takes about a minute to wake up. Text comes from Groq and appears in about 2 seconds; the CPU draws each picture with SD-Turbo in about 30 seconds while the chapter is already on screen.
+The live demo runs on [Modal](https://modal.com): a 4-core CPU container that starts when someone opens the page and shuts down after 5 idle minutes, so it only spends Modal's free monthly credits while in use. Text comes from Groq; the CPU draws each picture with SD-Turbo while the chapter is already on screen.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -146,8 +153,6 @@ modal deploy deploy/modal_app.py              # prints the public URL
 
 [`deploy/modal_app.py`](deploy/modal_app.py) installs the same locked dependencies and bakes the models into the image so cold starts don't download them.
 
-**Hugging Face Spaces** also works with the YAML header at the top of this file (add `GROQ_API_KEY` as a secret), but hosting a Gradio Space now requires an HF PRO subscription.
-
 ### Settings
 
 | Variable | Default | Purpose |
@@ -156,21 +161,21 @@ modal deploy deploy/modal_app.py              # prints the public URL
 | `TEXT_PROVIDER` / `IMAGE_PROVIDER` | `groq` / `sd-turbo` | Use `hf` for Hugging Face Inference Providers (needs `HF_TOKEN` and credits) |
 | `TEXT_MODEL` / `ANALYSIS_MODEL` | gpt-oss-120b / gpt-oss-20b | Story writer and JSON analysis models |
 | `TEXT_FALLBACK_MODELS` | gpt-oss-20b, Qwen3 | Comma-separated backups tried in order |
-| `CHAPTERS_PER_DAY` | `10` on Spaces and Modal | Per-visitor daily cap (`0` = unlimited) |
+| `CHAPTERS_PER_DAY` | `10` on Modal | Per-visitor daily cap (`0` = unlimited) |
 | `REQUIRE_LOGIN` | on only with `TEXT_PROVIDER=hf` | Visitors sign in so inference uses their own HF credits |
 | `FILE_RETENTION_HOURS` | `24` | Generated images, audio and exports older than this are deleted |
 
-## ⚖️ Licenses & content
+## Licenses and content
 
 - Code: MIT.
 - gpt-oss and Qwen3 are Apache 2.0. SD-Turbo is under the [Stability AI Community License](https://stability.ai/license). With `TEXT_PROVIDER=hf` or the local backend, text is **Built with Llama** under the Llama Community License.
 - Stories and pictures are AI-generated and unreviewed: the safety layers above reduce problems but are not a full moderation system.
 
-## 📁 Repository structure
+## Repository structure
 
 ```
 mood-story-rag/
-├── run.py                 # Entry point (local + Spaces)
+├── run.py                 # Entry point
 ├── app/
 │   ├── main.py            # Gradio UI and event handlers
 │   ├── style.css          # Storybook styling
@@ -184,10 +189,10 @@ mood-story-rag/
 │   ├── sample_lore/       # The sample world, also used by the retrieval evaluation
 │   └── showcase/          # The "Read an example" story
 ├── deploy/modal_app.py    # Modal hosting
-├── eval/                  # Retrieval and story-quality evaluations, with results
+├── eval/                  # Retrieval, story-quality and adapter evaluations, with results
 ├── scripts/               # make_showcase.py
 ├── tests/                 # Offline test suite (fake models)
 └── notebooks/             # Original Kaggle experiments
 ```
 
-<p align="center"><i>Started as a college project exploring LoRA fine-tuning and RAG for controllable storytelling.</i></p>
+Started as a college project exploring LoRA fine-tuning and RAG for controllable storytelling.
