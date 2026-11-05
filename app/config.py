@@ -49,8 +49,8 @@ EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Optional LoRA adapter applied on top of the local base model; when set, the UI offers a
 # "Story model" toggle between the adapter and the plain base. Off by default: the current adapter
-# (RohanBabbar/lora-finetuned-mood-story) changes the base weights by ~0.007%, so its output is
-# identical to the base model's. unsloth/Llama-3.2-3B-Instruct is the ungated copy of its base.
+# (RohanBabbar/lora-finetuned-mood-story) changes the weights it modifies by ~0.006%, so it has almost
+# no effect (see eval/results/adapter_check.md). unsloth/Llama-3.2-3B-Instruct is the ungated copy of its base.
 ADAPTER_REPO = os.getenv("ADAPTER_REPO", "") if BACKEND == "local" else ""
 
 OUTPUT_DIR = Path(tempfile.gettempdir()) / "mood-story"

@@ -89,7 +89,7 @@ Scripts and full results are in [`eval/`](eval/).
 | Requested genre in classifier's top 3 | 50% | **67%** |
 | Requested mood in classifier's top 3 | 46% | 42% (within noise) |
 
-**The LoRA adapter.** The original college project fine-tuned Llama-3.2-3B with LoRA. Testing it with fixed seeds showed its output was *identical* to the base model's: its weight update is about 0.007% of the base weights, so it was effectively untrained. Rather than claim a fine-tune that does nothing, the app uses a stronger hosted model; adapter support stays available for the local backend (`ADAPTER_REPO`), with a toggle to compare base and fine-tuned output side by side.
+**The LoRA adapter** ([`eval/adapter_check.py`](eval/adapter_check.py), [results](eval/results/adapter_check.md)). The original college project fine-tuned Llama-3.2-3B with LoRA. Its weight update is 0.006% of the weights it modifies. With fixed seeds, 6 of 8 openings matched the base model word for word and the other 2 diverged partway through, so the fine-tune has almost no effect. Rather than claim a fine-tune that does nothing useful, the app uses a stronger hosted model; adapter support stays available for the local backend (`ADAPTER_REPO`), with a toggle to compare base and fine-tuned output side by side.
 
 ## Design decisions
 
