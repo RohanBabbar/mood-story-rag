@@ -1,19 +1,34 @@
-<div align="center">
-  <h1>🎭 Mood Story RAG</h1>
-  <p><b>An illustrated, episodic storyteller that keeps your world's lore straight.</b></p>
+# Mood Story RAG
 
-  <p><a href="https://rohanbabbar913--mood-story-web.us-east.modal.run"><b>▶ Try it live</b></a> (no sign-in needed)</p>
-  <p>First load may take ~20 s while the app wakes up.</p>
+A web app for writers and game masters that writes illustrated, multi-chapter stories and feeds relevant passages from their uploaded lore files into each chapter.
 
-  [![CI](https://github.com/RohanBabbar/mood-story-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/RohanBabbar/mood-story-rag/actions/workflows/ci.yml)
-  [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
-  [![Gradio](https://img.shields.io/badge/UI-Gradio%206-ff69b4.svg)](https://gradio.app/)
-  [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-</div>
+**[Try the live demo](https://rohanbabbar913--mood-story-web.us-east.modal.run)** (no sign-in; the first load can be slow while the server wakes up)
 
----
+[![CI](https://github.com/RohanBabbar/mood-story-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/RohanBabbar/mood-story-rag/actions/workflows/ci.yml)
 
-<p align="center"><img src="data/showcase/chapter_1.jpg" width="600" alt="Illustration from the example story"></p>
+![Writing a chapter in a sample world](docs/demo.gif)
+
+## Results
+
+| Measure | Baseline | This project |
+|---|---|---|
+| Answer passage ranked first, 30 lore questions | Random 8%, BM25 keyword search 40% | **57%** (MiniLM + FAISS) |
+| Answer passage in top 4, sending 22% of the lore | Random 29%, BM25 keyword search 87% | **83%** (MiniLM + FAISS) |
+| Chapter 2 phrases copied from chapter 1 | Old prompt 1.3% | **0.1%** |
+| Chapters with dialogue | Old prompt 88% | **100%** |
+| Requested genre in a classifier's top 3 | Old prompt 50% | **67%** |
+
+Semantic search beats keyword search on the top result, but by the top 4 the two are level: with 30 questions, gaps under about 10 points are noise. The prompt rows use 24 chapters per version on Llama-3.2-3B, not the live demo's model. Sources: [retrieval](eval/results/rag_eval.md), [prompts](eval/results/story_eval.md).
+
+## How to run
+
+```bash
+git clone https://github.com/RohanBabbar/mood-story-rag.git && cd mood-story-rag
+python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+GROQ_API_KEY=your_key python run.py   # free key: https://console.groq.com/keys
+```
+
+Then open http://localhost:7860.
 
 ## 📖 Overview
 
