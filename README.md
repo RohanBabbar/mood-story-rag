@@ -1,20 +1,3 @@
----
-title: Mood Story
-emoji: 🎭
-colorFrom: purple
-colorTo: yellow
-sdk: gradio
-sdk_version: 6.30.0
-python_version: "3.12"
-app_file: run.py
-pinned: false
-license: mit
-short_description: Illustrated, mood-driven stories grounded in your own lore
-hf_oauth: true
-hf_oauth_scopes:
-  - inference-api
----
-
 <div align="center">
   <h1>🎭 Mood Story RAG</h1>
   <p><b>An illustrated, episodic storyteller that keeps your world's lore straight.</b></p>
