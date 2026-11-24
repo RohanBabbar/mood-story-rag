@@ -169,6 +169,8 @@ def first_sentences(text, n=2):
 
 def generate_image(scene, genre, mood, style=DEFAULT_ART_STYLE, characters=(), token=None):
     """Illustrate a scene. Returns the image path, or raises on failure."""
+    if IMAGE_PROVIDER == "none":
+        raise RuntimeError("Illustrations are turned off (IMAGE_PROVIDER=none)")
     # Hosted FLUX reads long prompts; the Stable Diffusion models drawn here stop at 77 tokens.
     count_tokens = None if IMAGE_PROVIDER == "hf" else count_clip_tokens
     prompt = build_image_prompt(scene, genre, mood, style, characters, count_tokens=count_tokens)

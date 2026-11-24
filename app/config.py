@@ -37,6 +37,7 @@ ANALYSIS_MODEL = os.getenv("ANALYSIS_MODEL", "openai/gpt-oss-20b" if TEXT_PROVID
 # "sd-turbo" -> SD-Turbo in this process: one denoising step, fast enough for a free CPU Space
 #               (~30 s per picture), so it is the default alongside Groq, which has no image models
 # "local"    -> Stable Diffusion 1.5 on this machine's GPU
+# "none"     -> text only: no image model is loaded, so the server needs far less memory and CPU
 IMAGE_PROVIDER = "local" if BACKEND == "local" else os.getenv(
     "IMAGE_PROVIDER", "sd-turbo" if TEXT_PROVIDER == "groq" else "hf").lower()
 _IMAGE_DEFAULTS = {
@@ -44,7 +45,8 @@ _IMAGE_DEFAULTS = {
     "sd-turbo": "stabilityai/sd-turbo",
     "local": "stable-diffusion-v1-5/stable-diffusion-v1-5",
 }
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", _IMAGE_DEFAULTS.get(IMAGE_PROVIDER, _IMAGE_DEFAULTS["hf"]))
+IMAGES_ENABLED = IMAGE_PROVIDER != "none"
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", _IMAGE_DEFAULTS.get(IMAGE_PROVIDER, _IMAGE_DEFAULTS["hf"])) if IMAGES_ENABLED else ""
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Optional LoRA adapter applied on top of the local base model; when set, the UI offers a

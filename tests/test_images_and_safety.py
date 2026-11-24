@@ -202,6 +202,27 @@ def test_sd_turbo_draws_in_one_step_without_guidance(sd_turbo):
     assert Image.open(path).size == (768, 512)
 
 
+def test_generate_image_refuses_when_images_are_off(monkeypatch, output_dir):
+    monkeypatch.setattr(mm, "IMAGE_PROVIDER", "none")
+    monkeypatch.setattr(mm, "load_image_pipeline", lambda: pytest.fail("the image model must not load"))
+    with pytest.raises(RuntimeError, match="turned off"):
+        mm.generate_image("A storm.", "Fantasy", "Eerie")
+
+
+def test_none_image_provider_turns_images_off(monkeypatch):
+    import importlib
+
+    from app import config
+
+    monkeypatch.setenv("IMAGE_PROVIDER", "none")
+    try:
+        importlib.reload(config)
+        assert config.IMAGES_ENABLED is False and config.IMAGE_MODEL == ""
+    finally:
+        monkeypatch.delenv("IMAGE_PROVIDER")
+        importlib.reload(config)  # back to the settings every other test expects
+
+
 def test_image_model_loads_once_when_two_callers_overlap(monkeypatch):
     # The startup preload and the first request asking at the same moment must share one load.
     import diffusers

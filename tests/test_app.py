@@ -111,6 +111,36 @@ def test_no_illustrations_skips_the_image(fake_models):
     assert write("A door in the sea", style=main.NO_ILLUSTRATIONS)["chapters"][0]["image"] is None
 
 
+def test_text_only_server_never_illustrates(fake_models, monkeypatch):
+    monkeypatch.setattr(main, "IMAGES_ENABLED", False)
+    # Even if a visitor sends an art style, there is no image model to draw with.
+    assert write("A door in the sea", style="Watercolor")["chapters"][0]["image"] is None
+    assert "image" not in fake_models
+
+
+def started_threads(monkeypatch, images_enabled):
+    targets = []
+    monkeypatch.setattr(main, "IMAGES_ENABLED", images_enabled)
+    monkeypatch.setattr(main, "IMAGE_PROVIDER", "sd-turbo" if images_enabled else "none")
+    monkeypatch.setattr(main, "configure_logging", lambda: None)
+    monkeypatch.setattr(main.threading, "Thread", lambda target, daemon: types.SimpleNamespace(
+        start=lambda: targets.append(target)))
+    main.start_background_tasks()
+    return targets
+
+
+def test_text_only_server_never_loads_the_image_model(monkeypatch):
+    assert main.load_image_pipeline in started_threads(monkeypatch, images_enabled=True)
+    assert main.load_image_pipeline not in started_threads(monkeypatch, images_enabled=False)
+
+
+def test_text_only_app_hides_the_art_style_picker(monkeypatch):
+    monkeypatch.setattr(main, "IMAGES_ENABLED", False)
+    (picker,) = [b for b in main.create_app().blocks.values() if getattr(b, "label", None) == "Art style"]
+    assert picker.visible is False
+    assert picker.value == main.NO_ILLUSTRATIONS and [c[0] for c in picker.choices] == [main.NO_ILLUSTRATIONS]
+
+
 def test_refused_prompt_leaves_the_story_unchanged(fake_models):
     existing = write("A door in the sea")
     assert write("write a sex scene", story=existing) == existing

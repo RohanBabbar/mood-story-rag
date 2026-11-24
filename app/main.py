@@ -21,6 +21,7 @@ from app.config import (
     FILE_RETENTION_HOURS,
     IMAGE_MODEL,
     IMAGE_PROVIDER,
+    IMAGES_ENABLED,
     MAX_LORE_FILE_MB,
     MAX_LORE_FILES,
     MAX_LORE_WORDS,
@@ -367,7 +368,7 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
         yield from notice(str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}", original)
         return
 
-    illustrate = art_style != NO_ILLUSTRATIONS
+    illustrate = IMAGES_ENABLED and art_style != NO_ILLUSTRATIONS
     yield story_view(story, "illustrating" if illustrate else "thinking")
     started = time.monotonic()
 
@@ -515,7 +516,8 @@ CSS = (Path(__file__).parent / "style.css").read_text()
 
 
 def create_app():
-    credits = f"{TEXT_MODEL.split('/')[-1]} + {IMAGE_MODEL.split('/')[-1]}, MiniLM + FAISS for lore"
+    models = [TEXT_MODEL.split("/")[-1]] + ([IMAGE_MODEL.split("/")[-1]] if IMAGES_ENABLED else [])
+    credits = f"{' + '.join(models)}, MiniLM + FAISS for lore"
     # The Llama license asks apps built on it to say so.
     llama_notice = " · Built with Llama" if "llama" in TEXT_MODEL.lower() else ""
 
@@ -542,7 +544,10 @@ def create_app():
                     genre_input = gr.Dropdown(GENRES, value="Fantasy", label="Genre", allow_custom_value=True, min_width=120)
                     mood_input = gr.Dropdown(MOODS, value="Hopeful", label="Mood", allow_custom_value=True, min_width=120)
                 with gr.Row():
-                    art_style_input = gr.Dropdown(list(ART_STYLES), value=DEFAULT_ART_STYLE, label="Art style", min_width=120)
+                    # Text-only servers have no image model, so the style picker is hidden and fixed.
+                    art_style_input = gr.Dropdown(list(ART_STYLES) if IMAGES_ENABLED else [NO_ILLUSTRATIONS],
+                                                  value=DEFAULT_ART_STYLE if IMAGES_ENABLED else NO_ILLUSTRATIONS,
+                                                  label="Art style", min_width=120, visible=IMAGES_ENABLED)
                     length_input = gr.Dropdown(list(LENGTHS), value="Medium", label="Chapter length", min_width=120)
                 model_input = gr.Radio([FINE_TUNED, BASE_MODEL], value=FINE_TUNED, label="Story model",
                                        info="Your LoRA adapter, or the same model without it",
@@ -627,7 +632,7 @@ def start_background_tasks():
     # Load the embedding model now rather than on the first lore upload, and the image model rather
     # than on the first picture (a ~5 GB download on a fresh server).
     threading.Thread(target=get_embedder, daemon=True).start()
-    if IMAGE_PROVIDER != "hf":
+    if IMAGES_ENABLED and IMAGE_PROVIDER != "hf":
         threading.Thread(target=load_image_pipeline, daemon=True).start()
 
 
