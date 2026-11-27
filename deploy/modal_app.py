@@ -49,7 +49,9 @@ def container_env(size):
     """Environment baked into the image. IMAGE_PROVIDER must match the size it chose: a 1 GiB
     text-only container that still thought it had pictures would try to load SD-Turbo and run out
     of memory."""
-    return {"HF_HOME": HF_CACHE, "CHAPTERS_PER_DAY": "10", "IMAGE_PROVIDER": size["image_provider"]}
+    return {"HF_HOME": HF_CACHE, "IMAGE_PROVIDER": size["image_provider"],
+            # 3 chapters per visitor per day, counted in a modal.Dict so restarts don't reset them.
+            "CHAPTERS_PER_DAY": "3", "LIMITS_DICT": "mood-story-limits"}
 
 
 SIZE = resources()

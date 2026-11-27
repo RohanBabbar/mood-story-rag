@@ -18,6 +18,9 @@ os.environ.update({
     "GROQ_API_KEY": "",  # empty, so the defaults are the HF provider; Groq tests switch it on
     "REQUIRE_LOGIN": "false",
     "CHAPTERS_PER_DAY": "0",
+    "GLOBAL_CHAPTERS_PER_DAY": "0",
+    "LIMITS_DICT": "",
+    "TRUSTED_PROXY_HOPS": "0",
 })
 
 

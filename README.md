@@ -161,7 +161,10 @@ modal deploy deploy/modal_app.py              # prints the public URL
 | `TEXT_PROVIDER` / `IMAGE_PROVIDER` | `groq` / `sd-turbo` | Use `hf` for Hugging Face Inference Providers (needs `HF_TOKEN` and credits) |
 | `TEXT_MODEL` / `ANALYSIS_MODEL` | gpt-oss-120b / gpt-oss-20b | Story writer and JSON analysis models |
 | `TEXT_FALLBACK_MODELS` | gpt-oss-20b, Qwen3 | Comma-separated backups tried in order |
-| `CHAPTERS_PER_DAY` | `10` on Modal | Per-visitor daily cap (`0` = unlimited) |
+| `CHAPTERS_PER_DAY` | `3` on Modal | Chapters per visitor per day (`0` = unlimited) |
+| `GLOBAL_CHAPTERS_PER_DAY` | `60` | Chapters per day for all visitors together (`0` = unlimited) |
+| `TRUSTED_PROXY_HOPS` | `0` | Proxies you control in front of the app; see `app/limits.py` |
+| `GALLERY_URL` | GitHub Pages URL | Where the "limit reached" message points |
 | `REQUIRE_LOGIN` | on only with `TEXT_PROVIDER=hf` | Visitors sign in so inference uses their own HF credits |
 | `FILE_RETENTION_HOURS` | `24` | Generated images, audio and exports older than this are deleted |
 

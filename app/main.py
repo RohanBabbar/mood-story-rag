@@ -7,8 +7,7 @@ import threading
 import time
 import uuid
 import zipfile
-from collections import defaultdict, deque
-from datetime import date
+from collections import deque
 from pathlib import Path
 from urllib.parse import quote
 
@@ -19,9 +18,12 @@ from app.config import (
     BACKEND,
     CHAPTERS_PER_DAY,
     FILE_RETENTION_HOURS,
+    GALLERY_URL,
+    GLOBAL_CHAPTERS_PER_DAY,
     IMAGE_MODEL,
     IMAGE_PROVIDER,
     IMAGES_ENABLED,
+    LIMITS_DICT,
     MAX_LORE_FILE_MB,
     MAX_LORE_FILES,
     MAX_LORE_WORDS,
@@ -30,7 +32,9 @@ from app.config import (
     REQUIRE_LOGIN,
     ROOT_DIR,
     TEXT_MODEL,
+    TRUSTED_PROXY_HOPS,
 )
+from app.limits import VISITOR, DailyLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
     StoryError,
@@ -263,46 +267,55 @@ def process_lore(files):
     return lore, status
 
 
-class DailyLimiter:
-    """Caps chapters per visitor per day. In memory, so it resets when the app restarts."""
+limits = DailyLimits(modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore(),
+                     CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY)
 
-    def __init__(self, limit):
-        self.limit = limit
-        self.counts = defaultdict(int)
-        self.day = date.today()
-        self.lock = threading.Lock()
-
-    def take(self, key):
-        with self.lock:
-            if date.today() != self.day:
-                self.counts.clear()
-                self.day = date.today()
-            if self.counts[key] >= self.limit:
-                return False
-            self.counts[key] += 1
-            return True
+_GALLERY_LINK = f'<a href="{html.escape(GALLERY_URL)}" target="_blank" rel="noopener">gallery of finished stories</a>'
 
 
-limiter = DailyLimiter(CHAPTERS_PER_DAY)
-
-
-def visitor_id(request):
-    if request is None:
-        return "local"
-    forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+def limit_message(reached):
+    if reached == VISITOR:
+        return (f"You've written today's {limits.per_visitor} chapters. This demo runs on free credit, so that's "
+                f"the daily limit: come back tomorrow, or browse the {_GALLERY_LINK}.")
+    return f"The demo has used up today's free chapters for everyone. Try again tomorrow, or browse the {_GALLERY_LINK}."
 
 
 def inference_token(oauth_token, request):
-    """Pick whose HF token pays for this chapter, enforcing login or the daily cap."""
+    """Pick whose HF token pays for this chapter, enforcing login where it is required."""
     if REQUIRE_LOGIN:
         if oauth_token is None:
             raise StoryError("Sign in with Hugging Face first (button at the top). "
                              "Stories use your own free Hugging Face inference credits.")
         return oauth_token.token
-    if CHAPTERS_PER_DAY and not limiter.take(visitor_id(request)):
-        raise StoryError(f"That's the daily limit of {CHAPTERS_PER_DAY} chapters. Come back tomorrow!")
     return None  # use the server's own HF_TOKEN
+
+
+def check_limits(request):
+    """Stop here if a daily limit is reached; otherwise return the visitor's hash to count with.
+
+    Signed-in visitors pay with their own credits, so they aren't limited. If the store can't be
+    reached the chapter is allowed: a missed count costs less than a broken demo.
+    """
+    if REQUIRE_LOGIN:
+        return None
+    try:
+        visitor = limits.visitor_key(client_address(request, TRUSTED_PROXY_HOPS))
+        reached = limits.blocked(visitor)
+    except Exception:
+        logger.exception("Limit check failed; allowing this chapter")
+        return None
+    if reached:
+        raise StoryError(limit_message(reached))
+    return visitor
+
+
+def count_chapter(visitor):
+    if visitor is None:
+        return
+    try:
+        limits.record(visitor)
+    except Exception:
+        logger.exception("Could not count a chapter")
 
 
 def notice(message, story):
@@ -330,6 +343,7 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
         if refusal:
             raise StoryError(refusal)
         token = inference_token(oauth_token, request)
+        visitor = check_limits(request)
     except StoryError as e:
         yield from notice(str(e), original)
         return
@@ -367,6 +381,9 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
     except Exception as e:
         yield from notice(str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}", original)
         return
+
+    # Counted only once the text has arrived: failed or timed-out requests don't use up a visitor's day.
+    count_chapter(visitor)
 
     illustrate = IMAGES_ENABLED and art_style != NO_ILLUSTRATIONS
     yield story_view(story, "illustrating" if illustrate else "thinking")

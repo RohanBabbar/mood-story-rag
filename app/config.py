@@ -72,6 +72,14 @@ REQUIRE_LOGIN = os.getenv("REQUIRE_LOGIN", "true" if ON_SPACES and TEXT_PROVIDER
 # When visitors use the owner's token (no login), cap how many chapters each one can write per day.
 # 0 disables the cap; it's off by default for local use.
 CHAPTERS_PER_DAY = int(os.getenv("CHAPTERS_PER_DAY", "10" if ON_SPACES and not REQUIRE_LOGIN else "0"))
+# Chapters per day for all visitors together, so free text-model quota can't run out. 0 disables it.
+GLOBAL_CHAPTERS_PER_DAY = int(os.getenv("GLOBAL_CHAPTERS_PER_DAY", "60"))
+# Name of a modal.Dict that keeps the counts across restarts; unset keeps them in memory.
+LIMITS_DICT = os.getenv("LIMITS_DICT", "")
+# How many proxies you control sit in front of the app (see app/limits.py:client_address).
+TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", "0"))
+# Where to send visitors when a limit is reached. Placeholder until the GitHub Pages gallery is live.
+GALLERY_URL = os.getenv("GALLERY_URL", "https://rohanbabbar.github.io/mood-story-rag/")
 
 # Generated images, audio and zips older than this are deleted.
 FILE_RETENTION_HOURS = float(os.getenv("FILE_RETENTION_HOURS", "24"))

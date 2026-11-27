@@ -1,7 +1,6 @@
 import json
 import types
 import zipfile
-from datetime import date, timedelta
 
 import gradio as gr
 import pytest
@@ -38,17 +37,48 @@ def test_choices_are_hidden_while_writing():
 
 # === Limits and sign-in ===
 
-def test_daily_limit_is_per_visitor_and_resets_each_day():
-    limiter = main.DailyLimiter(2)
-    assert [limiter.take("a"), limiter.take("a"), limiter.take("a")] == [True, True, False]
-    assert limiter.take("b") is True
-    limiter.day = date.today() - timedelta(days=1)
-    assert limiter.take("a") is True
+@pytest.fixture
+def limited(monkeypatch):
+    limits = main.DailyLimits(main.MemoryStore(), per_visitor=3, everyone=0)
+    monkeypatch.setattr(main, "limits", limits)
+    return limits
 
 
-def test_visitor_is_identified_by_the_original_client_ip():
-    request = types.SimpleNamespace(headers={"x-forwarded-for": "1.2.3.4, 10.0.0.1"}, client=None)
-    assert main.visitor_id(request) == "1.2.3.4"
+def test_a_visitor_over_the_limit_gets_the_gallery_link_and_no_generation(fake_models, limited):
+    for _ in range(3):
+        write("A door in the sea")
+    fake_models.clear()
+    with pytest.warns(UserWarning, match="today's 3 chapters") as warning:
+        story = write("A door in the sea")
+    assert main.GALLERY_URL in str(warning[0].message)
+    assert story["chapters"] == [] and "messages" not in fake_models
+
+
+def test_failed_chapters_do_not_count(fake_models, limited, monkeypatch):
+    def failing_stream(messages, length, token, use_adapter=True):
+        raise StoryError("Model request timed out")
+        yield
+
+    monkeypatch.setattr(main, "stream_story", failing_stream)
+    for _ in range(5):
+        write("A door in the sea")
+    assert limited.store.get(f"count:{main.limits.today()}:all", 0) == 0
+
+
+def test_the_global_cap_message_says_it_applies_to_everyone(fake_models, monkeypatch):
+    monkeypatch.setattr(main, "limits", main.DailyLimits(main.MemoryStore(), per_visitor=3, everyone=1))
+    write("A door in the sea")
+    with pytest.warns(UserWarning, match="for everyone"):
+        write("A door in the sea")
+
+
+def test_a_broken_store_lets_the_chapter_through(fake_models, monkeypatch):
+    class Broken(main.MemoryStore):
+        def get(self, key, default=None):
+            raise ConnectionError("store unreachable")
+
+    monkeypatch.setattr(main, "limits", main.DailyLimits(Broken(), 3, 60))
+    assert len(write("A door in the sea")["chapters"]) == 1
 
 
 def test_sign_in_required_on_spaces(monkeypatch):
