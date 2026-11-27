@@ -1,16 +1,24 @@
 """Host the app on Modal: a CPU container that runs only while someone is using it.
 
-Modal's free Starter plan includes $30 of compute a month; 4 CPU cores and 8 GB cost roughly
-$0.25/hour, so that is over 100 hours of uptime, and the container shuts down after 5 idle minutes.
 Text comes from Groq; the CPU draws SD-Turbo pictures and runs the lore embeddings. (A GPU would
-draw in about a second, but Modal requires a payment method for GPUs.)
+draw in about a second, but Modal requires a payment method for GPUs.) The container is billed per
+second while it runs and shuts down after 60 idle seconds; nothing is kept warm.
+
+Size is read from environment variables when you deploy, so it can change without code edits:
+    IMAGE_PROVIDER=none        text only: SD-Turbo is neither baked into the image nor loaded
+    MODAL_CPU, MODAL_MEMORY_MIB      defaults: 2 cores / 4 GiB with pictures, 0.5 core / 1 GiB text only
+    MODAL_SCALEDOWN_SECONDS          default 60
+At Modal's list prices that is roughly $0.13/hour with pictures and $0.03/hour text only; check
+modal.com/pricing for the current rates and your plan's monthly credit.
 
 One-time setup (the secret holds only the Groq key, read from .env so it never appears on screen):
     modal setup
     f=$(mktemp) && grep '^GROQ_API_KEY=' .env > "$f" && modal secret create mood-story --from-dotenv "$f"; rm -f "$f"
 Deploy, from the project root:
     modal deploy deploy/modal_app.py
+    IMAGE_PROVIDER=none modal deploy deploy/modal_app.py      # text only
 """
+import os
 from pathlib import Path
 
 import modal
@@ -19,20 +27,43 @@ ROOT = Path(__file__).resolve().parent.parent
 HF_CACHE = "/root/hf-cache"
 
 
+def resources(env=os.environ):
+    """Container size and idle time for this deploy, from environment variables.
+
+    Memory with pictures has headroom over SD-Turbo's ~2.1 GB peak (measured on a Mac that was
+    swapping): running out of memory would kill the container in the middle of a story.
+    """
+    image_provider = env.get("IMAGE_PROVIDER", "sd-turbo").lower()
+    if image_provider not in ("sd-turbo", "none"):
+        raise ValueError(f"IMAGE_PROVIDER must be sd-turbo or none on Modal, not {image_provider!r}")
+    text_only = image_provider == "none"
+    return {
+        "image_provider": image_provider,
+        "cpu": float(env.get("MODAL_CPU", "0.5" if text_only else "2")),
+        "memory": int(env.get("MODAL_MEMORY_MIB", "1024" if text_only else "4096")),
+        "scaledown_window": int(env.get("MODAL_SCALEDOWN_SECONDS", "60")),
+    }
+
+
+SIZE = resources()
+
+
 def download_models():
     """Bake the models into the image, so a cold start loads them from disk instead of the internet."""
-    from diffusers import AutoPipelineForText2Image
     from sentence_transformers import SentenceTransformer
 
-    AutoPipelineForText2Image.from_pretrained("stabilityai/sd-turbo")
     SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+    if os.environ["IMAGE_PROVIDER"] != "none":
+        from diffusers import AutoPipelineForText2Image
+
+        AutoPipelineForText2Image.from_pretrained("stabilityai/sd-turbo")
 
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
     # The same locked versions as everywhere else, including CPU-only PyTorch.
     .pip_install_from_requirements(str(ROOT / "requirements.txt"))
-    .env({"HF_HOME": HF_CACHE, "CHAPTERS_PER_DAY": "10"})
+    .env({"HF_HOME": HF_CACHE, "CHAPTERS_PER_DAY": "10", "IMAGE_PROVIDER": SIZE["image_provider"]})
     .run_function(download_models)
     # Only the code and data the app needs: never .env or anything else in the working tree. The
     # app finds its data relative to the `app` package, so both go side by side under /root.
@@ -44,12 +75,13 @@ app = modal.App("mood-story", image=image)
 
 
 @app.function(
-    cpu=4,
-    memory=8 * 1024,
+    cpu=SIZE["cpu"],
+    memory=SIZE["memory"],
     secrets=[modal.Secret.from_name("mood-story")],
     # Gradio keeps each visitor's session in memory, so every request must reach the same container.
     max_containers=1,
-    scaledown_window=5 * 60,
+    min_containers=0,  # nothing kept warm: a warm container would bill around the clock
+    scaledown_window=SIZE["scaledown_window"],
     timeout=10 * 60,
 )
 @modal.concurrent(max_inputs=100)
