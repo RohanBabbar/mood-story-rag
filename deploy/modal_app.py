@@ -45,6 +45,13 @@ def resources(env=os.environ):
     }
 
 
+def container_env(size):
+    """Environment baked into the image. IMAGE_PROVIDER must match the size it chose: a 1 GiB
+    text-only container that still thought it had pictures would try to load SD-Turbo and run out
+    of memory."""
+    return {"HF_HOME": HF_CACHE, "CHAPTERS_PER_DAY": "10", "IMAGE_PROVIDER": size["image_provider"]}
+
+
 SIZE = resources()
 
 
@@ -63,7 +70,7 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     # The same locked versions as everywhere else, including CPU-only PyTorch.
     .pip_install_from_requirements(str(ROOT / "requirements.txt"))
-    .env({"HF_HOME": HF_CACHE, "CHAPTERS_PER_DAY": "10", "IMAGE_PROVIDER": SIZE["image_provider"]})
+    .env(container_env(SIZE))
     .run_function(download_models)
     # Only the code and data the app needs: never .env or anything else in the working tree. The
     # app finds its data relative to the `app` package, so both go side by side under /root.
