@@ -102,10 +102,7 @@ app = modal.App("mood-story", image=image)
 @modal.concurrent(max_inputs=100)
 @modal.asgi_app()
 def web():
-    import gradio as gr
-    from fastapi import FastAPI
-
-    from app.main import SERVER_OPTIONS, create_app, start_background_tasks
+    from app.main import create_server, start_background_tasks
 
     start_background_tasks()
-    return gr.mount_gradio_app(FastAPI(), create_app().queue(), path="/", **SERVER_OPTIONS)
+    return create_server()

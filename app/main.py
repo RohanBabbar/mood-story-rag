@@ -23,6 +23,8 @@ from app.config import (
     FILE_RETENTION_HOURS,
     GALLERY_URL,
     GLOBAL_CHAPTERS_PER_DAY,
+    HIDDEN_PAUSE_MINUTES,
+    IDLE_PAUSE_MINUTES,
     IMAGE_MODEL,
     IMAGE_PROVIDER,
     IMAGES_ENABLED,
@@ -38,6 +40,7 @@ from app.config import (
     TRUSTED_PROXY_HOPS,
 )
 from app.events import ANALYSIS, CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
+from app.idle import BUSY_MARKER, PAUSED_PAGE, PAUSED_PATH, guard_script
 from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
@@ -186,7 +189,9 @@ def render_story(chapters, phase=None):
             f'<section class="chapter"><div class="chapter-head"><span class="numeral">{_roman(i)}.</span>'
             f'<span class="meta">{meta}{lore}</span></div>{direction}{figure}{status}<div class="chapter-text">{body}</div></section>'
         )
-    return '<div class="book">' + '<div class="fleuron">&#8258;</div>'.join(parts) + "</div>"
+    # The idle guard (app/idle.py) never pauses the page while this marker is present.
+    busy = f" {BUSY_MARKER}" if phase else ""
+    return f'<div class="book"{busy}>' + '<div class="fleuron">&#8258;</div>'.join(parts) + "</div>"
 
 
 def render_notes(story):
@@ -533,6 +538,7 @@ HEAD = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;'
     '1,6..72,400&display=swap" rel="stylesheet">'
+    + guard_script(IDLE_PAUSE_MINUTES, HIDDEN_PAUSE_MINUTES)
 )
 
 CSS = (Path(__file__).parent / "style.css").read_text()
@@ -666,9 +672,30 @@ SERVER_OPTIONS = {
 }
 
 
+def create_server():
+    """The web server: the Gradio app at /, plus the plain paused page the idle guard sends tabs to.
+
+    Used for local runs and on Modal, so both serve exactly the same routes.
+    """
+    from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse
+
+    server = FastAPI()
+    # Declared before Gradio is mounted at /, so this route wins.
+    server.add_api_route(PAUSED_PATH, lambda: HTMLResponse(PAUSED_PAGE), methods=["GET"], include_in_schema=False)
+    return gr.mount_gradio_app(server, create_app().queue(), path="/", **SERVER_OPTIONS)
+
+
 def launch():
+    import os
+
+    import uvicorn
+
     start_background_tasks()
-    create_app().queue().launch(**SERVER_OPTIONS)
+    host = os.getenv("GRADIO_SERVER_NAME", "127.0.0.1")
+    port = int(os.getenv("GRADIO_SERVER_PORT", "7860"))
+    print(f"Running on http://{'localhost' if host == '127.0.0.1' else host}:{port}")
+    uvicorn.run(create_server(), host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":

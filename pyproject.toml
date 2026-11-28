@@ -9,6 +9,8 @@ filterwarnings = [
     "ignore::UserWarning:gradio.helpers",
     # Raised inside torch when diffusers is imported; not something this project can fix.
     "ignore:`torch.jit.script` is deprecated:FutureWarning",
+    # Raised by FastAPI's TestClient import in the installed Starlette; not this project's code.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]
 
 [tool.ruff]
