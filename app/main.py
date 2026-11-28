@@ -40,7 +40,7 @@ from app.config import (
     TRUSTED_PROXY_HOPS,
 )
 from app.events import ANALYSIS, CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
-from app.idle import BUSY_MARKER, PAUSED_PAGE, PAUSED_PATH, guard_script
+from app.idle import BUSY_MARKER, PAUSED_PAGE, PAUSED_PAGE_CSP, PAUSED_PATH, guard_script
 from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
@@ -682,7 +682,8 @@ def create_server():
 
     server = FastAPI()
     # Declared before Gradio is mounted at /, so this route wins.
-    server.add_api_route(PAUSED_PATH, lambda: HTMLResponse(PAUSED_PAGE), methods=["GET"], include_in_schema=False)
+    server.add_api_route(PAUSED_PATH, lambda: HTMLResponse(PAUSED_PAGE, headers={"Content-Security-Policy": PAUSED_PAGE_CSP}),
+                         methods=["GET"], include_in_schema=False)
     return gr.mount_gradio_app(server, create_app().queue(), path="/", **SERVER_OPTIONS)
 
 

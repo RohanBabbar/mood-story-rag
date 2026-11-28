@@ -77,9 +77,9 @@ GLOBAL_CHAPTERS_PER_DAY = int(os.getenv("GLOBAL_CHAPTERS_PER_DAY", "60"))
 # Cap for everyone on one container while the shared limit store can't be reached. Never 0 by design.
 FALLBACK_CHAPTERS_PER_DAY = max(1, int(os.getenv("FALLBACK_CHAPTERS_PER_DAY", "10")))
 # Idle tabs keep the server awake (Gradio's heartbeat), so the page pauses itself after this many
-# minutes without interaction, or sooner while the tab is hidden. 0 turns either timeout off.
+# minutes without interaction, or while the tab is hidden. 0 turns either timeout off.
 IDLE_PAUSE_MINUTES = float(os.getenv("IDLE_PAUSE_MINUTES", "10"))
-HIDDEN_PAUSE_MINUTES = float(os.getenv("HIDDEN_PAUSE_MINUTES", "3"))
+HIDDEN_PAUSE_MINUTES = float(os.getenv("HIDDEN_PAUSE_MINUTES", "10"))
 
 # Usage events: a directory on a modal.Volume, and the Volume's name so each event can be committed.
 # Unset (local runs) means no events are written.
