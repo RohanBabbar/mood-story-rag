@@ -40,7 +40,7 @@ def test_choices_are_hidden_while_writing():
 @pytest.fixture
 def limited(monkeypatch):
     limits = main.DailyLimits(main.MemoryStore(), per_visitor=3, everyone=0)
-    monkeypatch.setattr(main, "limits", limits)
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(limits, main.DailyLimits(main.MemoryStore(), 3, 10)))
     return limits
 
 
@@ -62,23 +62,29 @@ def test_failed_chapters_do_not_count(fake_models, limited, monkeypatch):
     monkeypatch.setattr(main, "stream_story", failing_stream)
     for _ in range(5):
         write("A door in the sea")
-    assert limited.store.get(f"count:{main.limits.today()}:all", 0) == 0
+    assert limited.store.get(f"count:{limited.today()}:all", 0) == 0
 
 
 def test_the_global_cap_message_says_it_applies_to_everyone(fake_models, monkeypatch):
-    monkeypatch.setattr(main, "limits", main.DailyLimits(main.MemoryStore(), per_visitor=3, everyone=1))
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 3, 1),
+                                                           main.DailyLimits(main.MemoryStore(), 3, 10)))
     write("A door in the sea")
     with pytest.warns(UserWarning, match="for everyone"):
         write("A door in the sea")
 
 
-def test_a_broken_store_lets_the_chapter_through(fake_models, monkeypatch):
+def test_a_broken_store_falls_back_to_the_containers_own_cap(fake_models, monkeypatch, caplog):
     class Broken(main.MemoryStore):
         def get(self, key, default=None):
             raise ConnectionError("store unreachable")
 
-    monkeypatch.setattr(main, "limits", main.DailyLimits(Broken(), 3, 60))
-    assert len(write("A door in the sea")["chapters"]) == 1
+    guarded = main.GuardedLimits(main.DailyLimits(Broken(), 3, 60), main.DailyLimits(main.MemoryStore(), 0, 2))
+    monkeypatch.setattr(main, "limits", guarded)
+    with caplog.at_level("WARNING", logger="app.limits"):
+        assert [len(write("A door in the sea")["chapters"]) for _ in range(2)] == [1, 1]
+        with pytest.warns(UserWarning, match="for everyone"):
+            assert write("A door in the sea")["chapters"] == []  # the cap still holds
+    assert caplog.text.count("Limit store failed") == 1  # logged once per container
 
 
 def test_sign_in_required_on_spaces(monkeypatch):

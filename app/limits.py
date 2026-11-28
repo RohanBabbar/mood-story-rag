@@ -119,3 +119,39 @@ class DailyLimits:
         with self.lock:
             for key in (f"count:{day}:all", f"count:{day}:{visitor}"):
                 self.store.put(key, self.store.get(key, 0) + 1)
+
+
+class GuardedLimits:
+    """Shared limits, with an in-memory cap for this container whenever the shared store fails.
+
+    A store that can't be reached must never mean no limit: the fallback has its own daily cap for
+    everyone using this container, and counts every chapter the shared store couldn't.
+    """
+
+    def __init__(self, shared, fallback):
+        self.shared, self.fallback = shared, fallback
+        self.fell_back = False  # set once per container, the first time the store fails
+
+    def _use_fallback(self, error):
+        if not self.fell_back:
+            # The error's type only: no addresses, hashes or store contents.
+            logger.warning("Limit store failed (%s); using this container's in-memory cap of %s chapters a day",
+                           type(error).__name__, self.fallback.everyone)
+            self.fell_back = True
+
+    def check(self, address):
+        """Return (limits, visitor hash, which limit is reached or None)."""
+        try:
+            visitor = self.shared.visitor_key(address)
+            return self.shared, visitor, self.shared.blocked(visitor)
+        except Exception as e:
+            self._use_fallback(e)
+            visitor = self.fallback.visitor_key(address)
+            return self.fallback, visitor, self.fallback.blocked(visitor)
+
+    def record(self, limits, visitor):
+        try:
+            limits.record(visitor)
+        except Exception as e:
+            self._use_fallback(e)
+            self.fallback.record(visitor)

@@ -17,6 +17,7 @@ from app.config import (
     ADAPTER_REPO,
     BACKEND,
     CHAPTERS_PER_DAY,
+    FALLBACK_CHAPTERS_PER_DAY,
     FILE_RETENTION_HOURS,
     GALLERY_URL,
     GLOBAL_CHAPTERS_PER_DAY,
@@ -34,7 +35,7 @@ from app.config import (
     TEXT_MODEL,
     TRUSTED_PROXY_HOPS,
 )
-from app.limits import VISITOR, DailyLimits, MemoryStore, client_address, modal_store
+from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
     StoryError,
@@ -267,15 +268,17 @@ def process_lore(files):
     return lore, status
 
 
-limits = DailyLimits(modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore(),
-                     CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY)
+limits = GuardedLimits(
+    DailyLimits(modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore(), CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY),
+    fallback=DailyLimits(MemoryStore(), CHAPTERS_PER_DAY, FALLBACK_CHAPTERS_PER_DAY),
+)
 
 _GALLERY_LINK = f'<a href="{html.escape(GALLERY_URL)}" target="_blank" rel="noopener">gallery of finished stories</a>'
 
 
 def limit_message(reached):
     if reached == VISITOR:
-        return (f"You've written today's {limits.per_visitor} chapters. This demo runs on free credit, so that's "
+        return (f"You've written today's {limits.shared.per_visitor} chapters. This demo runs on free credit, so that's "
                 f"the daily limit: come back tomorrow, or browse the {_GALLERY_LINK}.")
     return f"The demo has used up today's free chapters for everyone. Try again tomorrow, or browse the {_GALLERY_LINK}."
 
@@ -291,31 +294,22 @@ def inference_token(oauth_token, request):
 
 
 def check_limits(request):
-    """Stop here if a daily limit is reached; otherwise return the visitor's hash to count with.
+    """Stop here if a daily limit is reached; otherwise return what to count the chapter against.
 
-    Signed-in visitors pay with their own credits, so they aren't limited. If the store can't be
-    reached the chapter is allowed: a missed count costs less than a broken demo.
+    Signed-in visitors pay with their own credits, so they aren't limited. If the shared store
+    fails, the container's own in-memory cap applies instead (see GuardedLimits).
     """
     if REQUIRE_LOGIN:
         return None
-    try:
-        visitor = limits.visitor_key(client_address(request, TRUSTED_PROXY_HOPS))
-        reached = limits.blocked(visitor)
-    except Exception:
-        logger.exception("Limit check failed; allowing this chapter")
-        return None
+    counter, visitor, reached = limits.check(client_address(request, TRUSTED_PROXY_HOPS))
     if reached:
         raise StoryError(limit_message(reached))
-    return visitor
+    return counter, visitor
 
 
-def count_chapter(visitor):
-    if visitor is None:
-        return
-    try:
-        limits.record(visitor)
-    except Exception:
-        logger.exception("Could not count a chapter")
+def count_chapter(ticket):
+    if ticket is not None:
+        limits.record(*ticket)
 
 
 def notice(message, story):

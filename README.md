@@ -163,6 +163,7 @@ modal deploy deploy/modal_app.py              # prints the public URL
 | `TEXT_FALLBACK_MODELS` | gpt-oss-20b, Qwen3 | Comma-separated backups tried in order |
 | `CHAPTERS_PER_DAY` | `3` on Modal | Chapters per visitor per day (`0` = unlimited) |
 | `GLOBAL_CHAPTERS_PER_DAY` | `60` | Chapters per day for all visitors together (`0` = unlimited) |
+| `FALLBACK_CHAPTERS_PER_DAY` | `10` | Cap for everyone on one container while the limit store is unreachable |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies you control in front of the app; see `app/limits.py` |
 | `GALLERY_URL` | GitHub Pages URL | Where the "limit reached" message points |
 | `REQUIRE_LOGIN` | on only with `TEXT_PROVIDER=hf` | Visitors sign in so inference uses their own HF credits |

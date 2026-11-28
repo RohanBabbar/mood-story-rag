@@ -74,6 +74,8 @@ REQUIRE_LOGIN = os.getenv("REQUIRE_LOGIN", "true" if ON_SPACES and TEXT_PROVIDER
 CHAPTERS_PER_DAY = int(os.getenv("CHAPTERS_PER_DAY", "10" if ON_SPACES and not REQUIRE_LOGIN else "0"))
 # Chapters per day for all visitors together, so free text-model quota can't run out. 0 disables it.
 GLOBAL_CHAPTERS_PER_DAY = int(os.getenv("GLOBAL_CHAPTERS_PER_DAY", "60"))
+# Cap for everyone on one container while the shared limit store can't be reached. Never 0 by design.
+FALLBACK_CHAPTERS_PER_DAY = max(1, int(os.getenv("FALLBACK_CHAPTERS_PER_DAY", "10")))
 # Name of a modal.Dict that keeps the counts across restarts; unset keeps them in memory.
 LIMITS_DICT = os.getenv("LIMITS_DICT", "")
 # How many proxies you control sit in front of the app (see app/limits.py:client_address).

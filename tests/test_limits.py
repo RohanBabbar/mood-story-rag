@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.limits import EVERYONE, VISITOR, DailyLimits, MemoryStore, client_address
+from app.limits import EVERYONE, VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address
 
 DAY = date(2026, 11, 27)
 
@@ -121,3 +121,46 @@ def test_visitors_behind_the_same_proxy_get_their_own_limits(limits):
 
 def test_a_short_forwarded_header_falls_back_to_the_connection():
     assert client_address(request("203.0.113.7"), trusted_proxy_hops=1) == "203.0.113.7"
+
+
+class FailsOnWrite(MemoryStore):
+    def put(self, key, value):
+        raise ConnectionError("store unreachable")
+
+
+def test_a_failed_count_is_kept_by_the_fallback(clock):
+    shared = DailyLimits(FailsOnWrite(), 3, 60, today=lambda: clock.day)
+    guarded = GuardedLimits(shared, DailyLimits(MemoryStore(), 0, 1, today=lambda: clock.day))
+    counter, visitor, reached = guarded.check("203.0.113.7")
+    assert counter is guarded.fallback and reached is None  # making the salt needs a write, so it fell back
+    guarded.record(counter, visitor)
+    assert guarded.check("198.51.100.9")[2] == EVERYONE
+
+
+def test_the_fallback_cap_is_never_zero(monkeypatch):
+    import importlib
+
+    from app import config
+
+    monkeypatch.setenv("FALLBACK_CHAPTERS_PER_DAY", "0")
+    try:
+        assert importlib.reload(config).FALLBACK_CHAPTERS_PER_DAY == 1
+    finally:
+        monkeypatch.delenv("FALLBACK_CHAPTERS_PER_DAY")
+        importlib.reload(config)
+
+
+class FailsOnCount(MemoryStore):
+    def put(self, key, value):
+        if key.startswith("count:"):
+            raise ConnectionError("store unreachable")
+        super().put(key, value)
+
+
+def test_a_count_that_fails_after_a_good_check_still_counts_towards_the_fallback(clock):
+    guarded = GuardedLimits(DailyLimits(FailsOnCount(), 3, 60, today=lambda: clock.day),
+                            DailyLimits(MemoryStore(), 0, 1, today=lambda: clock.day))
+    counter, visitor, _ = guarded.check("203.0.113.7")
+    assert counter is guarded.shared
+    guarded.record(counter, visitor)
+    assert guarded.fallback.store.get(f"count:{clock.day}:all") == 1
