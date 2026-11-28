@@ -1,4 +1,4 @@
-"""Daily usage from the anonymous event log.
+"""Daily usage from the anonymous event log, and tokens per model (Groq limits each model separately).
 
 Download the log from Modal first (the Volume is created on the first deploy):
     modal volume get mood-story-events / usage-log
@@ -58,9 +58,24 @@ def daily_rows(events):
     return rows
 
 
-def format_table(rows):
-    cells = [list(COLUMNS)] + [["-" if r[c] is None else str(r[c]) for c in COLUMNS] for r in rows]
-    widths = [max(len(row[i]) for row in cells) for i in range(len(COLUMNS))]
+MODEL_COLUMNS = ("day", "model", "calls", "total tokens")
+
+
+def model_rows(events):
+    """Total tokens per model per day, from chapter and analysis events that report them."""
+    totals = defaultdict(lambda: [0, 0])
+    for e in events:
+        if e.get("event") in ("chapter_ok", "analysis") and "total_tokens" in e:
+            entry = totals[(e.get("ts", "")[:10], e.get("model", "?"))]
+            entry[0] += 1
+            entry[1] += e["total_tokens"]
+    return [{"day": day, "model": model, "calls": calls, "total tokens": tokens}
+            for (day, model), (calls, tokens) in sorted(totals.items())]
+
+
+def format_table(rows, columns=COLUMNS):
+    cells = [list(columns)] + [["-" if r[c] is None else str(r[c]) for c in columns] for r in rows]
+    widths = [max(len(row[i]) for row in cells) for i in range(len(columns))]
     return "\n".join("  ".join(cell.rjust(width) for cell, width in zip(row, widths, strict=True)) for row in cells)
 
 
@@ -69,6 +84,8 @@ def main(paths):
         sys.exit(__doc__)
     events, skipped = read_events(paths)
     print(format_table(daily_rows(events)))
+    print("\nTokens by model (compare with each model's daily limit at console.groq.com/settings/limits)")
+    print(format_table(model_rows(events), MODEL_COLUMNS))
     if skipped:
         print(f"\n{skipped} unreadable line(s) skipped")
 

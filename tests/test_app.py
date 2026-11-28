@@ -193,7 +193,7 @@ def test_protagonist_keeps_the_same_look_across_chapters(fake_models, monkeypatc
 
 
 def test_picture_uses_a_stand_in_never_a_bare_name(fake_models, monkeypatch):
-    def analyze(text, summary, cast, token):
+    def analyze(text, summary, cast, token, usage=None):
         return {"summary": "", "cast": {}, "scene": "Lira kneels by the wreck.", "scene_characters": ["Lira"],
                 "choices": [], "stand_ins": {"Lira": "woman"}}
 

@@ -6,7 +6,7 @@ import types
 import pytest
 
 from app import events, main
-from app.events import CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog
+from app.events import ANALYSIS, CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog
 from app.llm import StoryError
 
 
@@ -102,8 +102,11 @@ def test_the_log_never_holds_prompts_stories_lore_keys_or_addresses(log, fake_mo
     for private in (SECRET_PROMPT, "AZURE-HERON", "VELVET-ANCHOR", FAKE_KEY, ADDRESS,
                     story["chapters"][0]["text"][:40], "Mira"):
         assert private not in text
-    ok, hit = lines(log)
+    ok, analysis, hit = lines(log)
     assert ok["event"] == CHAPTER_OK and ok["model"] == "gpt-oss-120b" and ok["total_tokens"] == 1310
+    # The analysis model has its own rate limit, so its tokens are logged separately.
+    assert analysis["event"] == ANALYSIS and analysis["model"] == "gpt-oss-20b" and analysis["total_tokens"] == 1000
+    assert analysis["visitor"] == ok["visitor"]
     assert hit == {"ts": hit["ts"], "event": LIMIT_HIT, "visitor": ok["visitor"], "limit": "visitor"}
 
 
@@ -129,8 +132,8 @@ def test_the_limiter_fallback_is_logged_once(log, fake_models, monkeypatch):
         on_fallback=lambda: main.events.write(LIMITER_FALLBACK)))
     write_once()
     write_once()
-    assert [e["event"] for e in lines(log)] == [LIMITER_FALLBACK, CHAPTER_OK, CHAPTER_OK]
+    assert [e["event"] for e in lines(log)] == [LIMITER_FALLBACK, CHAPTER_OK, ANALYSIS, CHAPTER_OK, ANALYSIS]
 
 
 def test_only_known_event_types_exist():
-    assert events.EVENT_TYPES == {"chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback"}
+    assert events.EVENT_TYPES == {"chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback", "analysis"}

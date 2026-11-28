@@ -14,7 +14,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK = "chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback"
-EVENT_TYPES = {CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK}
+ANALYSIS = "analysis"  # the JSON analysis after a chapter, on its own model with its own rate limit
+EVENT_TYPES = {CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK, ANALYSIS}
 # Every field a line may have, with its type. Strings are short labels, never free text.
 FIELDS = {"ts": str, "visitor": str, "event": str, "limit": str, "model": str,
           "prompt_tokens": int, "completion_tokens": int, "total_tokens": int}

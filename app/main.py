@@ -37,7 +37,7 @@ from app.config import (
     TEXT_MODEL,
     TRUSTED_PROXY_HOPS,
 )
-from app.events import CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
+from app.events import ANALYSIS, CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
 from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
@@ -392,12 +392,15 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
     yield story_view(story, "illustrating" if illustrate else "thinking")
     started = time.monotonic()
 
+    analysis_usage = {}
     try:
-        notes = analyze_chapter(chapter["text"], story["summary"], story["cast"], token)
+        notes = analyze_chapter(chapter["text"], story["summary"], story["cast"], token, usage=analysis_usage)
         story.update(summary=notes["summary"], cast=notes["cast"], choices=notes["choices"])
     except Exception as e:
         print(f"[analysis failed] {e}")
         notes = {"scene": "", "scene_characters": []}
+    if analysis_usage:
+        events.write(ANALYSIS, visitor[1] if visitor else None, **analysis_usage)
 
     if illustrate:
         scene = notes["scene"] or first_sentences(chapter["text"])

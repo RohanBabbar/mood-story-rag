@@ -179,9 +179,27 @@ EDITOR = {"role": "system", "content": "You are a meticulous story editor. You r
 DESCRIBE_TIMEOUT_SECONDS = 10
 
 
-def _ask_json(prompt, max_tokens, token=None, **options):
-    reply = "".join(stream_chat([EDITOR, {"role": "user", "content": prompt}], max_tokens=max_tokens,
-                                temperature=0.4, token=token, model=ANALYSIS_MODEL, **options))
+USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
+
+
+def add_usage(total, part):
+    """Add one call's model and token counts to a running total (a dict, or None to skip)."""
+    if total is None:
+        return
+    if "model" in part:
+        total["model"] = part["model"]
+    for key in USAGE_FIELDS:
+        if key in part:
+            total[key] = total.get(key, 0) + part[key]
+
+
+def _ask_json(prompt, max_tokens, token=None, usage=None, **options):
+    call = {}
+    try:
+        reply = "".join(stream_chat([EDITOR, {"role": "user", "content": prompt}], max_tokens=max_tokens,
+                                    temperature=0.4, token=token, model=ANALYSIS_MODEL, usage=call, **options))
+    finally:
+        add_usage(usage, call)  # a failed call may still have used tokens
     match = re.search(r"\{.*\}", reply, re.DOTALL)
     try:
         data = json.loads(match.group(0)) if match else {}
@@ -224,8 +242,10 @@ def stand_in_look(name, text):
     return best if counts[best] and list(counts.values()).count(counts[best]) == 1 else "person"
 
 
-def analyze_chapter(chapter, summary="", cast=None, token=None):
+def analyze_chapter(chapter, summary="", cast=None, token=None, usage=None):
     """Ask the model for a story summary, cast list, illustration scene and next-step choices.
+
+    If `usage` is a dict, it collects the analysis model and the token counts of all its calls.
 
     Returns a dict with keys summary, cast, scene, scene_characters, choices and stand_ins (plain
     looks for this chapter's picture only, for characters who still have no look). Missing or
@@ -238,7 +258,7 @@ def analyze_chapter(chapter, summary="", cast=None, token=None):
         summary=summary or "(this is the first chapter)",
         cast="\n".join(f"- {n}: {a}" for n, a in cast.items()) or "(none yet)",
         chapter=chapter,
-    ), max_tokens=600, token=token)
+    ), max_tokens=600, token=token, usage=usage)
 
     # The protagonist gets its own key because small models skip it when it's just one list item.
     protagonist = data.get("main_character")
@@ -256,7 +276,7 @@ def analyze_chapter(chapter, summary="", cast=None, token=None):
     if missing():
         try:
             reply = _ask_json(DESCRIBE_PROMPT.format(names=", ".join(missing()), chapter=chapter), max_tokens=400,
-                              token=token, timeout=DESCRIBE_TIMEOUT_SECONDS, fallback=False)
+                              token=token, usage=usage, timeout=DESCRIBE_TIMEOUT_SECONDS, fallback=False)
             _add_looks(cast, reply.get("characters") or [])
         except Exception:
             logger.warning("Describing characters %s failed", missing(), exc_info=True)
@@ -298,9 +318,6 @@ def request_options(model):
     if model.startswith("qwen/qwen3"):
         return {"reasoning_effort": "none"}
     return None
-
-
-USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
 
 
 def read_usage(chunk):

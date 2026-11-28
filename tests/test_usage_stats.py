@@ -1,7 +1,7 @@
 """The daily usage report built from the event log."""
 import json
 
-from scripts.usage_stats import daily_rows, format_table, read_events
+from scripts.usage_stats import MODEL_COLUMNS, daily_rows, format_table, model_rows, read_events
 
 
 def event(day, kind, visitor="v1", **fields):
@@ -27,3 +27,15 @@ def test_daily_counts_visitors_limits_and_token_spread(tmp_path):
     assert second["ok"] == 1 and second["tokens mean"] is None
     table = format_table([first, second])
     assert "2026-11-28" in table and table.splitlines()[0].split()[0] == "day"
+
+
+def test_tokens_are_totalled_per_model_so_each_limit_can_be_checked():
+    events = [event("2026-11-27", "chapter_ok", model="gpt-oss-120b", total_tokens=1300),
+              event("2026-11-27", "chapter_ok", model="gpt-oss-120b", total_tokens=1700),
+              event("2026-11-27", "analysis", model="gpt-oss-20b", total_tokens=900),
+              event("2026-11-27", "chapter_ok", model="gpt-oss-120b")]  # no counts: not totalled
+    assert model_rows(events) == [
+        {"day": "2026-11-27", "model": "gpt-oss-120b", "calls": 2, "total tokens": 3000},
+        {"day": "2026-11-27", "model": "gpt-oss-20b", "calls": 1, "total tokens": 900},
+    ]
+    assert "gpt-oss-20b" in format_table(model_rows(events), MODEL_COLUMNS)

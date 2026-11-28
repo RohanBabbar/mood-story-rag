@@ -349,3 +349,20 @@ def test_groq_token_usage_is_requested_and_reported(groq):
 ])
 def test_usage_is_read_from_either_field_and_nothing_else(found, expected):
     assert llm.read_usage(found) == expected
+
+
+def test_analysis_usage_adds_up_both_calls_including_a_failed_one():
+    counts = iter([(600, 250), (200, 90)])
+
+    def fake_stream_chat(messages, usage=None, **options):
+        prompt, completion = next(counts)
+        usage.update(model="gpt-oss-20b", prompt_tokens=prompt, completion_tokens=completion,
+                     total_tokens=prompt + completion)
+        if prompt == 200:
+            raise llm.StoryError("timed out")  # the follow-up fails after spending tokens
+        yield json.dumps({"main_character": "Lira", "scene_characters": ["Lira"]})
+
+    usage = {}
+    with mock.patch.object(llm, "stream_chat", fake_stream_chat):
+        llm.analyze_chapter(CHAPTER, usage=usage)
+    assert usage == {"model": "gpt-oss-20b", "prompt_tokens": 800, "completion_tokens": 340, "total_tokens": 1140}

@@ -69,7 +69,9 @@ def fake_models(monkeypatch, output_dir):
         yield "Mira opened the door. " + "The tide whispered her name. " * 10
         yield "The sea poured in, and"   # cut off mid-sentence, like a real token limit
 
-    def analyze_chapter(text, summary, cast, token):
+    def analyze_chapter(text, summary, cast, token, usage=None):
+        if usage is not None:
+            usage.update(model="gpt-oss-20b", prompt_tokens=700, completion_tokens=300, total_tokens=1000)
         return {"summary": "Mira opens a door.", "cast": {**cast, "Mira": "young girl, red hair"},
                 "scene": "Mira at the door", "scene_characters": ["Mira"], "choices": ["A", "B", "C"]}
 
