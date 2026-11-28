@@ -16,6 +16,7 @@ import gradio as gr
 from app.config import (
     ADAPTER_REPO,
     BACKEND,
+    BYO_CHAPTERS_PER_DAY,
     CHAPTERS_PER_DAY,
     EVENTS_DIR,
     EVENTS_VOLUME,
@@ -37,6 +38,7 @@ from app.config import (
     REQUIRE_LOGIN,
     ROOT_DIR,
     TEXT_MODEL,
+    TEXT_PROVIDER,
     TRUSTED_PROXY_HOPS,
 )
 from app.events import ANALYSIS, CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
@@ -277,18 +279,25 @@ def process_lore(files):
 
 
 events = EventLog(EVENTS_DIR or None, commit=volume_committer(EVENTS_VOLUME) if EVENTS_VOLUME else None)
+_limit_store = modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore()
 limits = GuardedLimits(
-    DailyLimits(modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore(), CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY),
+    DailyLimits(_limit_store, CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY),
     fallback=DailyLimits(MemoryStore(), CHAPTERS_PER_DAY, FALLBACK_CHAPTERS_PER_DAY),
     on_fallback=lambda: events.write(LIMITER_FALLBACK),
+)
+# Own-key visitors: their own per-visitor count and no global cap, since the text is on their key.
+byo_limits = GuardedLimits(
+    DailyLimits(_limit_store, BYO_CHAPTERS_PER_DAY, 0, namespace="byo"),
+    fallback=DailyLimits(MemoryStore(), BYO_CHAPTERS_PER_DAY, FALLBACK_CHAPTERS_PER_DAY, namespace="byo"),
+    on_fallback=lambda: events.write(LIMITER_FALLBACK, byo=True),
 )
 
 _GALLERY_LINK = f'<a href="{html.escape(GALLERY_URL)}" target="_blank" rel="noopener">gallery of finished stories</a>'
 
 
-def limit_message(reached):
+def limit_message(reached, per_visitor):
     if reached == VISITOR:
-        return (f"You've written today's {limits.shared.per_visitor} chapters. This demo runs on free credit, so that's "
+        return (f"You've written today's {per_visitor} chapters. This demo runs on free credit, so that's "
                 f"the daily limit: come back tomorrow, or browse the {_GALLERY_LINK}.")
     return f"The demo has used up today's free chapters for everyone. Try again tomorrow, or browse the {_GALLERY_LINK}."
 
@@ -303,7 +312,17 @@ def inference_token(oauth_token, request):
     return None  # use the server's own HF_TOKEN
 
 
-def check_limits(request):
+def clean_own_key(key):
+    """A visitor's own Groq key, checked for shape only. The key itself is never echoed back."""
+    key = (key or "").strip()
+    if not key or TEXT_PROVIDER != "groq":
+        return None
+    if not key.startswith("gsk_") or len(key) > 200 or any(c.isspace() for c in key):
+        raise StoryError("That doesn't look like a Groq API key (they start with gsk_).")
+    return key
+
+
+def check_limits(request, byo=False):
     """Stop here if a daily limit is reached; otherwise return what to count the chapter against.
 
     Signed-in visitors pay with their own credits, so they aren't limited. If the shared store
@@ -311,17 +330,28 @@ def check_limits(request):
     """
     if REQUIRE_LOGIN:
         return None
-    counter, visitor, reached = limits.check(client_address(request, TRUSTED_PROXY_HOPS))
+    guarded = byo_limits if byo else limits
+    counter, visitor, reached = guarded.check(client_address(request, TRUSTED_PROXY_HOPS))
     if reached:
-        events.write(LIMIT_HIT, visitor, limit=reached)
-        raise StoryError(limit_message(reached))
-    return counter, visitor
+        events.write(LIMIT_HIT, visitor, limit=reached, byo=byo)
+        raise StoryError(limit_message(reached, guarded.shared.per_visitor))
+    return guarded, counter, visitor
 
 
-def count_chapter(ticket, usage):
+def visitor_of(ticket):
+    return ticket[2] if ticket else None
+
+
+def count_chapter(ticket, usage, byo=False):
     if ticket is not None:
-        limits.record(*ticket)
-    events.write(CHAPTER_OK, ticket[1] if ticket else None, **usage)
+        guarded, counter, visitor = ticket
+        guarded.record(counter, visitor)
+    events.write(CHAPTER_OK, visitor_of(ticket), byo=byo, **usage)
+
+
+def redact(text, secret):
+    """Remove a visitor's key from any text shown or logged, in case an error quotes it."""
+    return text.replace(secret, "[your key]") if secret else text
 
 
 def notice(message, story):
@@ -335,7 +365,7 @@ def notice(message, story):
 
 
 def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length, model_choice=FINE_TUNED,
-                  request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
+                  own_key="", request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
     """Stream the next chapter (or the first one), then analyse and illustrate it."""
     prompt = (prompt or "").strip()
     mood = (mood or "").strip()
@@ -349,7 +379,9 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
         if refusal:
             raise StoryError(refusal)
         token = inference_token(oauth_token, request)
-        visitor = check_limits(request)
+        # Used for this request's Groq calls only: never stored, logged or put in a shared client.
+        api_key = clean_own_key(own_key)
+        visitor = check_limits(request, byo=bool(api_key))
     except StoryError as e:
         yield from notice(str(e), original)
         return
@@ -375,7 +407,8 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
     started = last_render = time.monotonic()
     usage = {}  # the model that answered and its token counts, for the usage log
     try:
-        for piece in stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED, usage=usage):
+        for piece in stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED, usage=usage,
+                                  api_key=api_key):
             chapter["text"] += piece
             # Throttle UI updates; re-rendering on every token is wasteful.
             if time.monotonic() - last_render > 0.08:
@@ -386,12 +419,13 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
             raise StoryError("The model returned an empty chapter. Please try again.")
         TEXT_WAIT.record(time.monotonic() - started)
     except Exception as e:
-        events.write(CHAPTER_FAILED, visitor[1] if visitor else None, model=usage.get("model"))
-        yield from notice(str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}", original)
+        events.write(CHAPTER_FAILED, visitor_of(visitor), model=usage.get("model"), byo=bool(api_key))
+        message = str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}"
+        yield from notice(redact(message, api_key), original)
         return
 
     # Counted only once the text has arrived: failed or timed-out requests don't use up a visitor's day.
-    count_chapter(visitor, usage)
+    count_chapter(visitor, usage, byo=bool(api_key))
 
     illustrate = IMAGES_ENABLED and art_style != NO_ILLUSTRATIONS
     yield story_view(story, "illustrating" if illustrate else "thinking")
@@ -399,13 +433,14 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
 
     analysis_usage = {}
     try:
-        notes = analyze_chapter(chapter["text"], story["summary"], story["cast"], token, usage=analysis_usage)
+        notes = analyze_chapter(chapter["text"], story["summary"], story["cast"], token, usage=analysis_usage,
+                                api_key=api_key)
         story.update(summary=notes["summary"], cast=notes["cast"], choices=notes["choices"])
     except Exception as e:
-        print(f"[analysis failed] {e}")
+        print(redact(f"[analysis failed] {e}", api_key))
         notes = {"scene": "", "scene_characters": []}
     if analysis_usage:
-        events.write(ANALYSIS, visitor[1] if visitor else None, **analysis_usage)
+        events.write(ANALYSIS, visitor_of(visitor), byo=bool(api_key), **analysis_usage)
 
     if illustrate:
         scene = notes["scene"] or first_sentences(chapter["text"])
@@ -423,9 +458,9 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
 
 
 def follow_choice(choice, genre, mood, art_style, story, lore, use_lore, length, model_choice=FINE_TUNED,
-                  request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
+                  own_key="", request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
     yield from write_chapter(choice, genre, mood, art_style, story, lore, use_lore, length, model_choice,
-                             request, oauth_token)
+                             own_key, request, oauth_token)
 
 
 def random_idea():
@@ -552,7 +587,7 @@ def create_app():
 
     # Uploaded lore files live in Gradio's cache; clear them out on the same schedule as our own files.
     retention = int(FILE_RETENTION_HOURS * 3600)
-    with gr.Blocks(title="mood story", delete_cache=(3600, retention)) as demo:
+    with gr.Blocks(title="mood story", delete_cache=(3600, retention), analytics_enabled=False) as demo:
         story_state = gr.State(new_story())
         lore_state = gr.State(None)
 
@@ -597,6 +632,14 @@ def create_app():
                     lore_status = gr.Markdown(NO_LORE_STATUS, elem_classes="hint")
                     use_lore = gr.Checkbox(value=True, label="Use lore when writing")
 
+                # Sent with each request and used only for it: the server never stores this value.
+                with gr.Accordion("Use your own Groq key", open=False, visible=TEXT_PROVIDER == "groq"):
+                    own_key_input = gr.Textbox(
+                        type="password", show_label=False, placeholder="gsk_...", max_length=200,
+                        info=f"Optional. Your key is used only for your own requests and is never stored or logged. "
+                             f"With it you get {BYO_CHAPTERS_PER_DAY} chapters a day. Free keys: console.groq.com/keys",
+                    )
+
             with gr.Column(scale=7, min_width=340, elem_classes="page"):
                 story_html = gr.HTML(EMPTY_STORY)
                 with gr.Column(visible=False, elem_classes="choices") as choices_box:
@@ -619,7 +662,7 @@ def create_app():
         )
 
         settings = [genre_input, mood_input, art_style_input, story_state, lore_state, use_lore, length_input,
-                    model_input]
+                    model_input, own_key_input]
         outputs = [story_state, story_html, notes_html, prompt_input, write_btn, choices_box, *choice_buttons, actions_row]
         # A local GPU can only run one generation at a time; hosted APIs can handle several.
         concurrency = 1 if BACKEND == "local" else 4

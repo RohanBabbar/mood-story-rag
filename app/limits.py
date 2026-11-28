@@ -80,8 +80,11 @@ def looks_like_a_proxy(address):
 class DailyLimits:
     """Chapters per visitor per day, and a cap for everyone together. 0 turns a limit off."""
 
-    def __init__(self, store, per_visitor, everyone, today=utc_today):
+    def __init__(self, store, per_visitor, everyone, today=utc_today, namespace=""):
         self.store, self.per_visitor, self.everyone, self.today = store, per_visitor, everyone, today
+        # Separate counters in the same store (e.g. "byo" for own-key visitors); the salt is shared,
+        # so a visitor has the same hash for both on a given day.
+        self.counts = f"count:{namespace}:" if namespace else "count:"
         self.lock = threading.Lock()
         self._warned = False
 
@@ -107,9 +110,9 @@ class DailyLimits:
     def blocked(self, visitor):
         """Which limit stops this visitor now (VISITOR or EVERYONE), or None."""
         day = self.today()
-        if self.everyone and self.store.get(f"count:{day}:all", 0) >= self.everyone:
+        if self.everyone and self.store.get(f"{self.counts}{day}:all", 0) >= self.everyone:
             return EVERYONE
-        if self.per_visitor and self.store.get(f"count:{day}:{visitor}", 0) >= self.per_visitor:
+        if self.per_visitor and self.store.get(f"{self.counts}{day}:{visitor}", 0) >= self.per_visitor:
             return VISITOR
         return None
 
@@ -117,7 +120,7 @@ class DailyLimits:
         """Count one finished chapter."""
         day = self.today()
         with self.lock:
-            for key in (f"count:{day}:all", f"count:{day}:{visitor}"):
+            for key in (f"{self.counts}{day}:all", f"{self.counts}{day}:{visitor}"):
                 self.store.put(key, self.store.get(key, 0) + 1)
 
 

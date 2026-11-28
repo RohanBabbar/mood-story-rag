@@ -7,6 +7,9 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
+# Gradio's usage telemetry is on by default; keep it off so nothing about visitors leaves the server.
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
+
 # huggingface_hub reads HF_TOKEN; keep supporting the older HUGGINGFACE_TOKEN name.
 HF_TOKEN = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN")
 if HF_TOKEN:
@@ -74,6 +77,9 @@ REQUIRE_LOGIN = os.getenv("REQUIRE_LOGIN", "true" if ON_SPACES and TEXT_PROVIDER
 CHAPTERS_PER_DAY = int(os.getenv("CHAPTERS_PER_DAY", "10" if ON_SPACES and not REQUIRE_LOGIN else "0"))
 # Chapters per day for all visitors together, so free text-model quota can't run out. 0 disables it.
 GLOBAL_CHAPTERS_PER_DAY = int(os.getenv("GLOBAL_CHAPTERS_PER_DAY", "60"))
+# Visitors who bring their own Groq key pay for their text, but the server (and its picture CPU) is
+# still the owner's: they skip the global cap and get this many chapters a day instead.
+BYO_CHAPTERS_PER_DAY = int(os.getenv("BYO_CHAPTERS_PER_DAY", "10"))
 # Cap for everyone on one container while the shared limit store can't be reached. Never 0 by design.
 FALLBACK_CHAPTERS_PER_DAY = max(1, int(os.getenv("FALLBACK_CHAPTERS_PER_DAY", "10")))
 # Idle tabs keep the server awake (Gradio's heartbeat), so the page pauses itself after this many

@@ -18,7 +18,8 @@ ANALYSIS = "analysis"  # the JSON analysis after a chapter, on its own model wit
 EVENT_TYPES = {CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK, ANALYSIS}
 # Every field a line may have, with its type. Strings are short labels, never free text.
 FIELDS = {"ts": str, "visitor": str, "event": str, "limit": str, "model": str,
-          "prompt_tokens": int, "completion_tokens": int, "total_tokens": int}
+          "prompt_tokens": int, "completion_tokens": int, "total_tokens": int,
+          "byo": bool}  # the visitor used their own Groq key (never the key itself)
 MAX_LABEL = 80  # longer than any model id or hash; anything longer is not a label
 
 
@@ -45,7 +46,8 @@ def clean_record(event, visitor=None, **fields):
         kind = FIELDS.get(key)
         if kind is None:
             raise ValueError(f"field {key!r} is not allowed in usage events")
-        if not isinstance(value, kind) or isinstance(value, bool) or (kind is str and len(value) > MAX_LABEL):
+        if not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool) or \
+                (kind is str and len(value) > MAX_LABEL):
             raise ValueError(f"field {key!r} must be a short {kind.__name__}")
         clean[key] = value
     return clean

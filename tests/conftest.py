@@ -62,14 +62,14 @@ def fake_models(monkeypatch, output_dir):
 
     calls = {}
 
-    def stream_story(messages, length, token, use_adapter=True, usage=None):
+    def stream_story(messages, length, token, use_adapter=True, usage=None, api_key=None):
         calls["messages"], calls["use_adapter"] = messages, use_adapter
         if usage is not None:
             usage.update(model="gpt-oss-120b", prompt_tokens=900, completion_tokens=410, total_tokens=1310)
         yield "Mira opened the door. " + "The tide whispered her name. " * 10
         yield "The sea poured in, and"   # cut off mid-sentence, like a real token limit
 
-    def analyze_chapter(text, summary, cast, token, usage=None):
+    def analyze_chapter(text, summary, cast, token, usage=None, api_key=None):
         if usage is not None:
             usage.update(model="gpt-oss-20b", prompt_tokens=700, completion_tokens=300, total_tokens=1000)
         return {"summary": "Mira opens a door.", "cast": {**cast, "Mira": "young girl, red hair"},

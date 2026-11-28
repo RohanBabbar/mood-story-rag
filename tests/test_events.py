@@ -107,11 +107,12 @@ def test_the_log_never_holds_prompts_stories_lore_keys_or_addresses(log, fake_mo
     # The analysis model has its own rate limit, so its tokens are logged separately.
     assert analysis["event"] == ANALYSIS and analysis["model"] == "gpt-oss-20b" and analysis["total_tokens"] == 1000
     assert analysis["visitor"] == ok["visitor"]
-    assert hit == {"ts": hit["ts"], "event": LIMIT_HIT, "visitor": ok["visitor"], "limit": "visitor"}
+    assert hit == {"ts": hit["ts"], "event": LIMIT_HIT, "visitor": ok["visitor"], "limit": "visitor", "byo": False}
+    assert ok["byo"] is False
 
 
 def test_a_failed_chapter_is_logged_as_failed(log, fake_models, monkeypatch):
-    def failing_stream(messages, length, token, use_adapter=True, usage=None):
+    def failing_stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
         usage["model"] = "gpt-oss-120b"
         raise StoryError("Model request timed out")
         yield

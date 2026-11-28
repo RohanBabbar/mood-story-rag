@@ -55,7 +55,7 @@ def test_a_visitor_over_the_limit_gets_the_gallery_link_and_no_generation(fake_m
 
 
 def test_failed_chapters_do_not_count(fake_models, limited, monkeypatch):
-    def failing_stream(messages, length, token, use_adapter=True, usage=None):
+    def failing_stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
         raise StoryError("Model request timed out")
         yield
 
@@ -160,7 +160,7 @@ def test_refused_prompt_leaves_the_story_unchanged(fake_models):
 def test_failed_generation_keeps_the_previous_story(fake_models, monkeypatch):
     existing = write("A door in the sea")
 
-    def broken_stream(messages, length, token, use_adapter=True, usage=None):
+    def broken_stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
         yield "Half a chapter"
         raise StoryError("Model request failed")
 
@@ -193,7 +193,7 @@ def test_protagonist_keeps_the_same_look_across_chapters(fake_models, monkeypatc
 
 
 def test_picture_uses_a_stand_in_never_a_bare_name(fake_models, monkeypatch):
-    def analyze(text, summary, cast, token, usage=None):
+    def analyze(text, summary, cast, token, usage=None, api_key=None):
         return {"summary": "", "cast": {}, "scene": "Lira kneels by the wreck.", "scene_characters": ["Lira"],
                 "choices": [], "stand_ins": {"Lira": "woman"}}
 
