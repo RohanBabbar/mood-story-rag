@@ -17,6 +17,8 @@ from app.config import (
     ADAPTER_REPO,
     BACKEND,
     CHAPTERS_PER_DAY,
+    EVENTS_DIR,
+    EVENTS_VOLUME,
     FALLBACK_CHAPTERS_PER_DAY,
     FILE_RETENTION_HOURS,
     GALLERY_URL,
@@ -35,6 +37,7 @@ from app.config import (
     TEXT_MODEL,
     TRUSTED_PROXY_HOPS,
 )
+from app.events import CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
 from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
@@ -268,9 +271,11 @@ def process_lore(files):
     return lore, status
 
 
+events = EventLog(EVENTS_DIR or None, commit=volume_committer(EVENTS_VOLUME) if EVENTS_VOLUME else None)
 limits = GuardedLimits(
     DailyLimits(modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore(), CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY),
     fallback=DailyLimits(MemoryStore(), CHAPTERS_PER_DAY, FALLBACK_CHAPTERS_PER_DAY),
+    on_fallback=lambda: events.write(LIMITER_FALLBACK),
 )
 
 _GALLERY_LINK = f'<a href="{html.escape(GALLERY_URL)}" target="_blank" rel="noopener">gallery of finished stories</a>'
@@ -303,13 +308,15 @@ def check_limits(request):
         return None
     counter, visitor, reached = limits.check(client_address(request, TRUSTED_PROXY_HOPS))
     if reached:
+        events.write(LIMIT_HIT, visitor, limit=reached)
         raise StoryError(limit_message(reached))
     return counter, visitor
 
 
-def count_chapter(ticket):
+def count_chapter(ticket, usage):
     if ticket is not None:
         limits.record(*ticket)
+    events.write(CHAPTER_OK, ticket[1] if ticket else None, **usage)
 
 
 def notice(message, story):
@@ -361,8 +368,9 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
     # Show the progress line straight away; the first words can take a moment to arrive.
     yield story_view(story, "writing")
     started = last_render = time.monotonic()
+    usage = {}  # the model that answered and its token counts, for the usage log
     try:
-        for piece in stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED):
+        for piece in stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED, usage=usage):
             chapter["text"] += piece
             # Throttle UI updates; re-rendering on every token is wasteful.
             if time.monotonic() - last_render > 0.08:
@@ -373,11 +381,12 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
             raise StoryError("The model returned an empty chapter. Please try again.")
         TEXT_WAIT.record(time.monotonic() - started)
     except Exception as e:
+        events.write(CHAPTER_FAILED, visitor[1] if visitor else None, model=usage.get("model"))
         yield from notice(str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}", original)
         return
 
     # Counted only once the text has arrived: failed or timed-out requests don't use up a visitor's day.
-    count_chapter(visitor)
+    count_chapter(visitor, usage)
 
     illustrate = IMAGES_ENABLED and art_style != NO_ILLUSTRATIONS
     yield story_view(story, "illustrating" if illustrate else "thinking")

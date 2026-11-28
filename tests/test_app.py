@@ -55,7 +55,7 @@ def test_a_visitor_over_the_limit_gets_the_gallery_link_and_no_generation(fake_m
 
 
 def test_failed_chapters_do_not_count(fake_models, limited, monkeypatch):
-    def failing_stream(messages, length, token, use_adapter=True):
+    def failing_stream(messages, length, token, use_adapter=True, usage=None):
         raise StoryError("Model request timed out")
         yield
 
@@ -95,31 +95,6 @@ def test_sign_in_required_on_spaces(monkeypatch):
 
 
 # === Writing a chapter, with fake models ===
-
-@pytest.fixture
-def fake_models(monkeypatch, output_dir):
-    calls = {}
-
-    def stream_story(messages, length, token, use_adapter=True):
-        calls["messages"], calls["use_adapter"] = messages, use_adapter
-        yield "Mira opened the door. " + "The tide whispered her name. " * 10
-        yield "The sea poured in, and"   # cut off mid-sentence, like a real token limit
-
-    def analyze_chapter(text, summary, cast, token):
-        return {"summary": "Mira opens a door.", "cast": {**cast, "Mira": "young girl, red hair"},
-                "scene": "Mira at the door", "scene_characters": ["Mira"], "choices": ["A", "B", "C"]}
-
-    def generate_image(scene, genre, mood, style, characters, token):
-        calls["image"] = (scene, characters)
-        path = output_dir / "art.jpg"
-        path.write_bytes(b"jpg")
-        return str(path)
-
-    monkeypatch.setattr(main, "stream_story", stream_story)
-    monkeypatch.setattr(main, "analyze_chapter", analyze_chapter)
-    monkeypatch.setattr(main, "generate_image", generate_image)
-    return calls
-
 
 def write(prompt, story=None, style="Watercolor", model_choice=main.FINE_TUNED):
     updates = list(main.write_chapter(prompt, "Fantasy", "Eerie", style, story or main.new_story(),
@@ -185,7 +160,7 @@ def test_refused_prompt_leaves_the_story_unchanged(fake_models):
 def test_failed_generation_keeps_the_previous_story(fake_models, monkeypatch):
     existing = write("A door in the sea")
 
-    def broken_stream(messages, length, token, use_adapter=True):
+    def broken_stream(messages, length, token, use_adapter=True, usage=None):
         yield "Half a chapter"
         raise StoryError("Model request failed")
 

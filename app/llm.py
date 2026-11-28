@@ -76,16 +76,18 @@ def build_messages(prompt, genre, mood, lore_context="", previous_chapters=(), l
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-def stream_story(messages, length="Medium", token=None, use_adapter=True):
+def stream_story(messages, length="Medium", token=None, use_adapter=True, usage=None):
     """Yield the story text incrementally as it is generated.
 
-    `use_adapter` picks the fine-tuned LoRA (local backend only) or the plain base model.
+    `use_adapter` picks the LoRA adapter (local backend only) or the plain base model. If `usage` is
+    a dict, it is filled with the model that answered and, where the provider reports them, token counts.
     """
     # Generous budget (~1.3 tokens per word, plus slack): models overshoot the target length, and
     # anything that still runs over is trimmed to the last full sentence by trim_to_last_sentence.
     max_tokens = int(LENGTHS.get(length, LENGTHS["Medium"]) * 2) + 120
     # A mild repetition penalty stops small local models looping on the same phrases.
-    yield from stream_chat(messages, max_tokens, token=token, repetition_penalty=1.1, use_adapter=use_adapter)
+    yield from stream_chat(messages, max_tokens, token=token, repetition_penalty=1.1, use_adapter=use_adapter,
+                           usage=usage)
 
 
 # A sentence ends with . ! ? or …, optionally followed by closing quotes or brackets.
@@ -106,7 +108,7 @@ def trim_to_last_sentence(text):
 
 
 def stream_chat(messages, max_tokens, temperature=0.85, token=None, repetition_penalty=1.0, use_adapter=False,
-                model=None, timeout=None, fallback=True):
+                model=None, timeout=None, fallback=True, usage=None):
     """`token` is the signed-in visitor's HF token; None falls back to the server's HF_TOKEN. It is
     ignored on Groq, which always uses the server's GROQ_API_KEY. `model` overrides TEXT_MODEL for
     hosted backends; `timeout` (seconds per request) and `fallback=False` (no backup models) keep
@@ -117,9 +119,12 @@ def stream_chat(messages, max_tokens, temperature=0.85, token=None, repetition_p
     because it was trained to write stories, not JSON.
     """
     if BACKEND == "local":
+        if usage is not None:
+            usage["model"] = TEXT_MODEL.split("/")[-1]
         yield from _stream_local(messages, max_tokens, temperature, repetition_penalty, use_adapter)
     else:
-        yield from _stream_api(messages, max_tokens, temperature, token, model or TEXT_MODEL, timeout, fallback)
+        yield from _stream_api(messages, max_tokens, temperature, token, model or TEXT_MODEL, timeout, fallback,
+                               usage)
 
 
 # Shared by both prompts below, which are filled in with str.format (hence the doubled braces).
@@ -295,7 +300,25 @@ def request_options(model):
     return None
 
 
-def _stream_api(messages, max_tokens, temperature, token=None, primary=TEXT_MODEL, timeout=None, fallback=True):
+USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
+
+
+def read_usage(chunk):
+    """Token counts from a streamed chunk, if it carries them.
+
+    OpenAI-style APIs send them on the last chunk when asked with stream_options.include_usage;
+    Groq has also used an `x_groq.usage` field. Either is accepted; anything else is ignored.
+    """
+    if not isinstance(chunk, dict):
+        return {}
+    found = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
+    if not found:
+        return {}
+    return {k: found[k] for k in USAGE_FIELDS if isinstance(found.get(k), int)}
+
+
+def _stream_api(messages, max_tokens, temperature, token=None, primary=TEXT_MODEL, timeout=None, fallback=True,
+                usage=None):
     from huggingface_hub import InferenceClient
     from huggingface_hub.errors import HfHubHTTPError
 
@@ -313,7 +336,10 @@ def _stream_api(messages, max_tokens, temperature, token=None, primary=TEXT_MODE
             for chunk in client.chat_completion(
                 messages, model=model, stream=True, max_tokens=max_tokens, temperature=temperature, top_p=0.95,
                 extra_body=request_options(model),
+                stream_options={"include_usage": True} if TEXT_PROVIDER == "groq" else None,
             ):
+                if usage is not None:
+                    usage.update(read_usage(chunk), model=model.split("/")[-1])
                 if chunk.choices and chunk.choices[0].delta.content:
                     started = True
                     yield chunk.choices[0].delta.content

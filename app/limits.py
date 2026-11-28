@@ -128,8 +128,8 @@ class GuardedLimits:
     everyone using this container, and counts every chapter the shared store couldn't.
     """
 
-    def __init__(self, shared, fallback):
-        self.shared, self.fallback = shared, fallback
+    def __init__(self, shared, fallback, on_fallback=None):
+        self.shared, self.fallback, self.on_fallback = shared, fallback, on_fallback
         self.fell_back = False  # set once per container, the first time the store fails
 
     def _use_fallback(self, error):
@@ -138,6 +138,8 @@ class GuardedLimits:
             logger.warning("Limit store failed (%s); using this container's in-memory cap of %s chapters a day",
                            type(error).__name__, self.fallback.everyone)
             self.fell_back = True
+            if self.on_fallback:
+                self.on_fallback()
 
     def check(self, address):
         """Return (limits, visitor hash, which limit is reached or None)."""

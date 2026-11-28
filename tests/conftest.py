@@ -53,3 +53,33 @@ def output_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(app.main, "OUTPUT_DIR", tmp_path)
     monkeypatch.setattr(app.multimodal, "OUTPUT_DIR", tmp_path)
     return tmp_path
+
+
+@pytest.fixture
+def fake_models(monkeypatch, output_dir):
+    """Replace the story, analysis and image models in app.main with instant fakes."""
+    import app.main
+
+    calls = {}
+
+    def stream_story(messages, length, token, use_adapter=True, usage=None):
+        calls["messages"], calls["use_adapter"] = messages, use_adapter
+        if usage is not None:
+            usage.update(model="gpt-oss-120b", prompt_tokens=900, completion_tokens=410, total_tokens=1310)
+        yield "Mira opened the door. " + "The tide whispered her name. " * 10
+        yield "The sea poured in, and"   # cut off mid-sentence, like a real token limit
+
+    def analyze_chapter(text, summary, cast, token):
+        return {"summary": "Mira opens a door.", "cast": {**cast, "Mira": "young girl, red hair"},
+                "scene": "Mira at the door", "scene_characters": ["Mira"], "choices": ["A", "B", "C"]}
+
+    def generate_image(scene, genre, mood, style, characters, token):
+        calls["image"] = (scene, characters)
+        path = output_dir / "art.jpg"
+        path.write_bytes(b"jpg")
+        return str(path)
+
+    monkeypatch.setattr(app.main, "stream_story", stream_story)
+    monkeypatch.setattr(app.main, "analyze_chapter", analyze_chapter)
+    monkeypatch.setattr(app.main, "generate_image", generate_image)
+    return calls

@@ -25,6 +25,8 @@ import modal
 
 ROOT = Path(__file__).resolve().parent.parent
 HF_CACHE = "/root/hf-cache"
+EVENTS_VOLUME = "mood-story-events"
+EVENTS_DIR = "/data/events"
 
 
 def resources(env=os.environ):
@@ -51,7 +53,9 @@ def container_env(size):
     of memory."""
     return {"HF_HOME": HF_CACHE, "IMAGE_PROVIDER": size["image_provider"],
             # 3 chapters per visitor per day, counted in a modal.Dict so restarts don't reset them.
-            "CHAPTERS_PER_DAY": "3", "LIMITS_DICT": "mood-story-limits"}
+            "CHAPTERS_PER_DAY": "3", "LIMITS_DICT": "mood-story-limits",
+            # Anonymous usage events, one file per container, committed after every line.
+            "EVENTS_DIR": EVENTS_DIR, "EVENTS_VOLUME": EVENTS_VOLUME}
 
 
 SIZE = resources()
@@ -87,6 +91,8 @@ app = modal.App("mood-story", image=image)
     cpu=SIZE["cpu"],
     memory=SIZE["memory"],
     secrets=[modal.Secret.from_name("mood-story")],
+    # Version 2 is what Modal recommends for new Volumes.
+    volumes={EVENTS_DIR: modal.Volume.from_name(EVENTS_VOLUME, create_if_missing=True, version=2)},
     # Gradio keeps each visitor's session in memory, so every request must reach the same container.
     max_containers=1,
     min_containers=0,  # nothing kept warm: a warm container would bill around the clock

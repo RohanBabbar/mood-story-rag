@@ -47,3 +47,6 @@ eval/results/*
 !eval/results/story_samples.jsonl
 # The blind A/B test's answer key stays local so testers can't peek.
 eval/results/ab_key.json
+
+# Usage events downloaded from Modal (scripts/usage_stats.py)
+usage-log/

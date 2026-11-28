@@ -1,5 +1,6 @@
 import json
 import types
+from typing import ClassVar
 from unittest import mock
 
 import pytest
@@ -313,3 +314,38 @@ def test_local_generation_crash_is_reported_instead_of_hanging():
         raise RuntimeError("MPS backend out of memory")
     with pytest.raises(llm.StoryError, match="out of memory"):
         run_local(generate)
+
+
+class Chunk(dict):
+    """Like huggingface_hub's stream chunks: a dict whose keys are also attributes."""
+    __getattr__ = dict.get
+
+
+class UsageClient(FakeClient):
+    options: ClassVar[list] = []
+
+    def chat_completion(self, messages, model, extra_body=None, stream_options=None, **kwargs):
+        UsageClient.options.append(stream_options)
+        final = {"prompt_tokens": 900, "completion_tokens": 410, "total_tokens": 1310}
+        return iter([chunk("Once upon a time."), Chunk(choices=[], usage=final)])
+
+
+def test_groq_token_usage_is_requested_and_reported(groq):
+    usage, UsageClient.options = {}, []
+    with mock.patch("huggingface_hub.InferenceClient", UsageClient):
+        text = "".join(llm._stream_api([], 10, 0.5, primary="openai/gpt-oss-120b", usage=usage))
+    assert text == "Once upon a time."
+    assert UsageClient.options == [{"include_usage": True}]
+    assert usage == {"model": "gpt-oss-120b", "prompt_tokens": 900, "completion_tokens": 410, "total_tokens": 1310}
+
+
+@pytest.mark.parametrize("found, expected", [
+    (Chunk(usage={"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}),
+     {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}),
+    (Chunk(x_groq={"usage": {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12, "queue_time": 0.1}}),
+     {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}),
+    (Chunk(usage=None), {}),
+    (types.SimpleNamespace(usage=None), {}),
+])
+def test_usage_is_read_from_either_field_and_nothing_else(found, expected):
+    assert llm.read_usage(found) == expected
