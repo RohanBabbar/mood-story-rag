@@ -179,6 +179,21 @@ EDITOR = {"role": "system", "content": "You are a meticulous story editor. You r
 # The follow-up that fills in missing looks must never hold up a chapter for long.
 DESCRIBE_TIMEOUT_SECONDS = 10
 
+# Story and analysis calls: how long to wait to connect, and for each next piece of a streamed reply.
+# The read limit is the gap between pieces, not the whole reply, so a long but steady chapter is
+# never cut off; it only turns a dead connection into a quick, retryable error instead of a hang.
+CONNECT_TIMEOUT_SECONDS = 10
+STREAM_GAP_TIMEOUT_SECONDS = 60
+STALLED = "The model stopped responding. Please try again."
+
+
+def request_timeout(timeout=None):
+    """A caller's own limit (seconds, for every step), or the connect and between-pieces limits above."""
+    import httpx
+
+    return timeout if timeout is not None else httpx.Timeout(STREAM_GAP_TIMEOUT_SECONDS,
+                                                             connect=CONNECT_TIMEOUT_SECONDS)
+
 
 USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
 
@@ -352,8 +367,11 @@ def _stream_api(messages, max_tokens, temperature, token=None, primary=TEXT_MODE
 
 
 def _call_api(messages, max_tokens, temperature, token, primary, timeout, fallback, usage, api_key):
+    import httpx
     from huggingface_hub import InferenceClient
     from huggingface_hub.errors import HfHubHTTPError
+
+    timeout = request_timeout(timeout)
 
     if TEXT_PROVIDER == "groq":
         # Groq speaks the OpenAI chat API, which InferenceClient can call directly. A new client per
@@ -378,6 +396,9 @@ def _call_api(messages, max_tokens, temperature, token, primary, timeout, fallba
                     started = True
                     yield chunk.choices[0].delta.content
             return
+        except httpx.TimeoutException as e:
+            # No connection, or no new piece for too long: a stalled request, safe to try again.
+            raise StoryError(STALLED) from e
         except HfHubHTTPError as e:
             error = e
             # Switching models halfway through a chapter would produce a jarring seam, so only

@@ -245,3 +245,14 @@ def test_stories_without_a_usage_log_are_written_again(tmp_path, monkeypatch):
     assert not make_gallery.needs_writing("01-moon-bread")
     assert make_gallery.needs_writing("01-moon-bread", force=True)
     assert make_gallery.needs_writing("02-missing")
+
+
+def test_a_stalled_chapter_is_retried_by_the_gallery_run(run, monkeypatch, chat_server):
+    from app import llm
+
+    monkeypatch.setattr(main, "stream_story", llm.stream_story)  # the real Groq client, against the local server
+    chat_server.plans = [[(0, "Mira opened"), (0, "STALL")], [(0, "Mira opened the door. The sea came in.")]]
+    story = make_gallery.write_chapter("A door", main.new_story(), "Fantasy", "Eerie", None, run["sleep"])
+    assert story["chapters"][0]["text"] == "Mira opened the door. The sea came in."
+    assert chat_server.requests == 2 and run["sleeps"] == [make_gallery.BACKOFF_SECONDS[0]]
+    assert events(run["log"]) == ["chapter_failed", "chapter_ok", "analysis"]

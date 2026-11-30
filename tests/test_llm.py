@@ -366,3 +366,25 @@ def test_analysis_usage_adds_up_both_calls_including_a_failed_one():
     with mock.patch.object(llm, "stream_chat", fake_stream_chat):
         llm.analyze_chapter(CHAPTER, usage=usage)
     assert usage == {"model": "gpt-oss-20b", "prompt_tokens": 800, "completion_tokens": 340, "total_tokens": 1140}
+
+
+def test_a_stalled_stream_fails_quickly_with_a_retryable_message(chat_server):
+    import time
+
+    chat_server.plans = [[(0, "Once upon"), (0, "STALL")]]
+    started = time.monotonic()
+    with pytest.raises(llm.StoryError, match="stopped responding"):
+        "".join(llm.stream_story([{"role": "user", "content": "A door"}], "Short"))
+    assert time.monotonic() - started < 3  # the 0.5 s gap limit, not the server's 5 s hold
+
+
+def test_the_limit_is_between_pieces_so_a_slow_steady_reply_is_never_cut_off(chat_server):
+    # 6 pieces 0.3 s apart: 1.8 s in all, over three times the 0.5 s limit, but no single gap exceeds it.
+    chat_server.plans = [[(0.3, f"{n}. ") for n in range(6)]]
+    assert "".join(llm.stream_story([{"role": "user", "content": "A door"}], "Short")) == "0. 1. 2. 3. 4. 5. "
+
+
+def test_story_and_analysis_calls_get_the_connect_and_gap_limits():
+    limits = llm.request_timeout()
+    assert (limits.connect, limits.read) == (llm.CONNECT_TIMEOUT_SECONDS, llm.STREAM_GAP_TIMEOUT_SECONDS) == (10, 60)
+    assert llm.request_timeout(llm.DESCRIBE_TIMEOUT_SECONDS) == 10  # the short follow-up keeps its own limit

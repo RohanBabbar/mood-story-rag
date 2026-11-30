@@ -85,3 +85,55 @@ def fake_models(monkeypatch, output_dir):
     monkeypatch.setattr(app.main, "analyze_chapter", analyze_chapter)
     monkeypatch.setattr(app.main, "generate_image", generate_image)
     return calls
+
+
+@pytest.fixture
+def chat_server(monkeypatch):
+    """A local stand-in for Groq's streaming chat API, with real sockets, so timeouts are real.
+
+    Set `server.plans` to a list with one entry per request: a list of (seconds to wait, text)
+    pieces to stream. Text "STALL" means stop sending and hold the connection open.
+    """
+    import http.server
+    import json
+    import threading
+    import time
+
+    from app import llm
+
+    stop = threading.Event()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            plan = server.plans.pop(0)
+            server.requests += 1
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for wait, text in plan:
+                time.sleep(wait)
+                if text == "STALL":
+                    stop.wait(5)
+                    return
+                chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m",
+                         "choices": [{"index": 0, "delta": {"content": text}, "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    server.plans, server.requests = [], 0
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(llm, "TEXT_PROVIDER", "groq")
+    monkeypatch.setattr(llm, "GROQ_API_KEY", "gsk_test_not_real")
+    monkeypatch.setattr(llm, "GROQ_BASE_URL", f"http://127.0.0.1:{server.server_port}/openai/v1")
+    monkeypatch.setattr(llm, "TEXT_FALLBACK_MODELS", [])
+    monkeypatch.setattr(llm, "STREAM_GAP_TIMEOUT_SECONDS", 0.5)
+    yield server
+    stop.set()
+    server.shutdown()
