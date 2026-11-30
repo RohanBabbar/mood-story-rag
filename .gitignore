@@ -50,3 +50,6 @@ eval/results/ab_key.json
 
 # Usage events downloaded from Modal (scripts/usage_stats.py)
 usage-log/
+
+# Demo recording source (large; the GIF and docs/media/ are made from it)
+docs/demo.mov
