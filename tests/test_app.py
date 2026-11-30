@@ -220,6 +220,22 @@ def test_failed_illustration_keeps_the_chapter_with_a_friendly_message(fake_mode
     assert "CUDA out of memory" in caplog.text
 
 
+def test_failed_analysis_still_gives_a_usable_chapter(fake_models, monkeypatch):
+    def broken_analysis(*args, **kwargs):
+        raise TimeoutError("[Errno 60] Operation timed out")
+
+    monkeypatch.setattr(main, "analyze_chapter", broken_analysis)
+    *_, last = main.write_chapter("A door in the sea", "Fantasy", "Eerie", "Watercolor", main.new_story(), None,
+                                  True, "Short")
+    story, button, choices_box = last[0], last[4], last[5]
+    assert story["chapters"][0]["text"] and story["choices"] == []
+    assert story["chapters"][0]["image"]  # drawn from the chapter's first sentences instead of a scene
+    assert button["interactive"] is True and choices_box["visible"] is False  # the visitor types the next step
+    # And the next chapter can be written from there.
+    *_, last = main.write_chapter("Follow the tide", "Fantasy", "Eerie", "Watercolor", story, None, True, "Short")
+    assert len(last[0]["chapters"]) == 2
+
+
 def test_progress_text_shows_while_writing_and_drawing(fake_models):
     pages = [update[1] for update in main.write_chapter("A door in the sea", "Fantasy", "Eerie", "Watercolor",
                                                         main.new_story(), None, True, "Short")]

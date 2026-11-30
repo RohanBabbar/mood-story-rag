@@ -5,6 +5,8 @@ import re
 import pytest
 from PIL import Image
 
+from app import main
+from app.events import EventLog
 from scripts import build_gallery, make_gallery
 
 LIVE = "https://rohanbabbar913--mood-story-web.us-east.modal.run"
@@ -116,3 +118,130 @@ def test_the_committed_page_is_up_to_date():
     assert build_gallery.render_page(build_gallery.load_stories(build_gallery.DOCS / "stories"),
                                      json.loads((build_gallery.DOCS / "site.json").read_text()),
                                      build_gallery.results()) == committed
+
+
+# --- make_gallery's run: retries, resuming, and labels from the usage log ---
+
+@pytest.fixture
+def run(fake_models, monkeypatch, tmp_path):
+    """The app's real write_chapter with fake models, a real event log, and a 1-chapter-per-visitor limit."""
+    log = EventLog(tmp_path / "events")
+    monkeypatch.setattr(main, "events", log)
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 1, 0),
+                                                           main.DailyLimits(main.MemoryStore(), 1, 10)))
+    monkeypatch.setattr(main.gr, "Warning", lambda message: None)
+
+    def picture(scene, genre, mood, style, characters, token):
+        path = tmp_path / f"art-{len(list(tmp_path.glob('art-*')))}.jpg"
+        Image.new("RGB", (64, 64), "teal").save(path)
+        return str(path)
+
+    monkeypatch.setattr(main, "generate_image", picture)
+    sleeps = []
+    return {"log": log, "sleeps": sleeps, "sleep": sleeps.append, "progress": tmp_path / "progress"}
+
+
+def failing_stories(monkeypatch, failures):
+    """The story model drops the connection `failures` times, then works as the fake does."""
+    working = main.stream_story
+    left = [failures]
+
+    def stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
+        if left[0]:
+            left[0] -= 1
+            usage["model"] = "gpt-oss-120b"
+            raise ConnectionResetError("[Errno 54] Connection reset by peer")
+        yield from working(messages, length, token, use_adapter, usage, api_key)
+
+    monkeypatch.setattr(main, "stream_story", stream)
+
+
+def events(log):
+    return [e["event"] for e in make_gallery.read_events(log)]
+
+
+def test_a_failed_chapter_is_retried_and_counted_and_logged_once(run, monkeypatch):
+    failing_stories(monkeypatch, 2)
+    story = make_gallery.write_chapter("A door", main.new_story(), "Fantasy", "Eerie", None, run["sleep"])
+    assert len(story["chapters"]) == 1
+    assert run["sleeps"] == list(make_gallery.BACKOFF_SECONDS)
+    assert events(run["log"]) == ["chapter_failed", "chapter_failed", "chapter_ok", "analysis"]
+    # The limit is 1 chapter: had a failed attempt counted, the third would have been refused. And the
+    # one success did count, so the next chapter is refused now.
+    *_, last = main.write_chapter("More", "Fantasy", "Eerie", "Watercolor", story, None, False, "Short")
+    assert len(last[0]["chapters"]) == 1 and events(run["log"])[-1] == "limit_hit"
+
+
+def test_after_three_failures_it_stops_and_leaves_the_story_untouched(run, monkeypatch):
+    failing_stories(monkeypatch, 3)
+    with pytest.raises(SystemExit, match="failed 3 times"):
+        make_gallery.write_chapter("A door", main.new_story(), "Fantasy", "Eerie", None, run["sleep"])
+    assert events(run["log"]) == ["chapter_failed"] * 3
+
+
+def test_a_failed_analysis_continues_with_a_generic_next_step(run, monkeypatch):
+    def broken_analysis(*args, **kwargs):
+        raise TimeoutError("[Errno 60] Operation timed out")
+
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 0, 0),
+                                                           main.DailyLimits(main.MemoryStore(), 0, 10)))
+    monkeypatch.setattr(main, "analyze_chapter", broken_analysis)
+    story, usage_log = make_gallery.write_story("09-door", "A door", "Fantasy", "Eerie", None, run["log"],
+                                                run["progress"], run["sleep"])
+    assert [c["prompt"] for c in story["chapters"]] == ["A door"] + [make_gallery.GENERIC_NEXT_STEP] * 2
+    assert run["sleeps"] == []  # the chapters themselves worked; nothing was retried
+    assert [c["analysis_model"] for c in usage_log] == [None] * 3
+
+
+def test_a_run_that_fails_part_way_resumes_without_rewriting_finished_chapters(run, monkeypatch):
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 0, 0),
+                                                           main.DailyLimits(main.MemoryStore(), 0, 10)))
+    working, calls = main.stream_story, []
+
+    def stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
+        calls.append(messages[-1]["content"])
+        if 2 <= len(calls) <= 4:  # every attempt at chapter 2 fails in the first run
+            raise ConnectionResetError("[Errno 54] Connection reset by peer")
+        yield from working(messages, length, token, use_adapter, usage, api_key)
+
+    monkeypatch.setattr(main, "stream_story", stream)
+    with pytest.raises(SystemExit, match="resumes"):
+        make_gallery.write_story("09-door", "A door", "Fantasy", "Eerie", None, run["log"], run["progress"],
+                                 run["sleep"])
+    saved, _ = make_gallery.load_progress("09-door", run["progress"])
+    assert len(saved["chapters"]) == 1 and saved["chapters"][0]["image"].startswith(str(run["progress"]))
+
+    story, usage_log = make_gallery.write_story("09-door", "A door", "Fantasy", "Eerie", None, run["log"],
+                                                run["progress"], run["sleep"])
+    assert len(calls) == 6  # 1 + 3 failed attempts + chapters 2 and 3: chapter 1 was never paid for twice
+    assert len(story["chapters"]) == 3 and story["chapters"][0]["text"] == saved["chapters"][0]["text"]
+    assert [c["chapter"] for c in usage_log] == [1, 2, 3]
+    assert events(run["log"]).count("chapter_ok") == 3 and events(run["log"]).count("chapter_failed") == 3
+
+
+def test_labels_and_token_counts_come_from_the_usage_log(run, monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 0, 0),
+                                                           main.DailyLimits(main.MemoryStore(), 0, 10)))
+    story, usage_log = make_gallery.write_story("09-door", "A door", "Fantasy", "Eerie", None, run["log"],
+                                                run["progress"], run["sleep"])
+    assert usage_log[0] == {"chapter": 1, "story_model": "gpt-oss-120b", "story_tokens": 1310,
+                            "analysis_model": "gpt-oss-20b", "analysis_tokens": 1000, "failed_attempts": 0}
+    labels = make_gallery.labels_from(usage_log)
+    assert labels["story"] == "gpt-oss-120b" and labels["analysis"] == "gpt-oss-20b"
+    mixed = [*usage_log, {**usage_log[0], "story_model": "gpt-oss-20b"}]
+    assert make_gallery.labels_from(mixed)["story"] == "gpt-oss-120b + gpt-oss-20b"  # a fallback is never hidden
+    record = make_gallery.save_story("09-door", "Door", "A door", "Fantasy", "Eerie", [], story, "2026-11-30",
+                                     out=tmp_path / "stories", labels=labels, usage_log=usage_log)
+    assert record["models"]["story"] == "gpt-oss-120b" and record["usage_log"] == usage_log
+
+
+def test_stories_without_a_usage_log_are_written_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(make_gallery, "DOCS", tmp_path)
+    folder = tmp_path / "stories" / "01-moon-bread"
+    folder.mkdir(parents=True)
+    (folder / "story.json").write_text(json.dumps({"title": "old"}))
+    assert make_gallery.needs_writing("01-moon-bread")
+    (folder / "story.json").write_text(json.dumps({"title": "new", "usage_log": []}))
+    assert not make_gallery.needs_writing("01-moon-bread")
+    assert make_gallery.needs_writing("01-moon-bread", force=True)
+    assert make_gallery.needs_writing("02-missing")

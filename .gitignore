@@ -53,3 +53,6 @@ usage-log/
 
 # Demo recording source (large; the GIF and docs/media/ are made from it)
 docs/demo.mov
+
+# Finished chapters of unfinished gallery stories (scripts/make_gallery.py)
+.gallery-progress/
