@@ -447,6 +447,7 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
         # Stand-ins cover characters the model wouldn't describe, for this picture only: never a bare name.
         characters = scene_cast(scene, notes["scene_characters"], {**story["cast"], **notes.get("stand_ins", {})})
         try:
+            chapter["scene"] = scene  # what the picture shows, in words (alt text for galleries)
             chapter["image"] = generate_image(scene, genre, mood or "evocative", art_style, characters, token)
             PICTURE_WAIT.record(time.monotonic() - started)
         except Exception:

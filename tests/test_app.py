@@ -110,6 +110,7 @@ def test_full_chapter_flow(fake_models):
     assert story["summary"] == "Mira opens a door." and story["choices"] == ["A", "B", "C"]
     assert ch["image"].endswith("art.jpg")
     assert fake_models["image"] == ("Mira at the door", [("Mira", "young girl, red hair")])
+    assert ch["scene"] == "Mira at the door"
 
 
 def test_next_chapter_continues_the_story(fake_models):

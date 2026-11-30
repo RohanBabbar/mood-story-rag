@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f1e7;
+  --paper: #fffdf8;
+  --ink: #2b2620;
+  --muted: #6b6258;
+  --accent: #8a4b2a;
+  --line: #e2d8c8;
+  --banner: #f3e2c4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1d1a16;
+    --paper: #26221d;
+    --ink: #ece4d6;
+    --muted: #b3a896;
+    --accent: #e0a37c;
+    --line: #3a342c;
+    --banner: #3b2f1f;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.6 Georgia, "Times New Roman", serif;
+}
+a { color: var(--accent); }
+img, video { max-width: 100%; height: auto; display: block; }
+
+.banner {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--banner);
+  font-size: .9rem;
+  text-align: center;
+}
+
+header, main, footer { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 40px; }
+h1 { font-size: 2.2rem; line-height: 1.15; margin: 0 0 .4rem; }
+h2 { font-size: 1.35rem; margin: 2.5rem 0 1rem; }
+.lede { font-size: 1.1rem; color: var(--muted); margin: 0 0 1.2rem; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.button {
+  display: inline-block;
+  padding: .65rem 1.3rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--paper);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.demo { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); }
+
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.note { font-size: .9rem; color: var(--muted); }
+
+.story { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 16px; }
+.story summary { cursor: pointer; padding: 16px; list-style-position: inside; }
+.story summary h3 { display: inline; font-size: 1.15rem; }
+.premise { margin: .4rem 0 .3rem; }
+.label { margin: 0; font-size: .8rem; color: var(--muted); }
+.chapter { padding: 0 16px 8px; }
+.chapter h4 { margin: 1.2rem 0 .5rem; font-size: 1rem; }
+.chapter img { border-radius: 8px; margin: .5rem 0 1rem; }
+.direction { font-style: italic; color: var(--muted); }
+.empty { color: var(--muted); }
+
+footer { padding: 32px 16px 48px; font-size: .85rem; color: var(--muted); }

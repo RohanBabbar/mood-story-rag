@@ -171,6 +171,12 @@ modal deploy deploy/modal_app.py              # prints the public URL
 | `REQUIRE_LOGIN` | on only with `TEXT_PROVIDER=hf` | Visitors sign in so inference uses their own HF credits |
 | `FILE_RETENTION_HOURS` | `24` | Generated images, audio and exports older than this are deleted |
 
+### Gallery (GitHub Pages)
+
+`docs/` is a static gallery of pre-generated stories that works even when the live app is offline. It is built from `docs/stories/*/story.json` and the results in `eval/results/` by `python -m scripts.build_gallery`; `python -m scripts.make_gallery` writes new stories (it uses Groq tokens). Settings are in `docs/site.json`: the live app's URL and an optional GoatCounter site code for cookie-free page counts.
+
+Link to it with a `?ref=` tag so page counts show where visitors came from, for example `?ref=resume`, `?ref=linkedin` or `?ref=github`. The gallery's own "Try live generation" button adds `?ref=gallery`.
+
 ## Licenses and content
 
 - Code: MIT.
