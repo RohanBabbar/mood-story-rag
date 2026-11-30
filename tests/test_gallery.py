@@ -224,8 +224,9 @@ def test_labels_and_token_counts_come_from_the_usage_log(run, monkeypatch, tmp_p
                                                            main.DailyLimits(main.MemoryStore(), 0, 10)))
     story, usage_log = make_gallery.write_story("09-door", "A door", "Fantasy", "Eerie", None, run["log"],
                                                 run["progress"], run["sleep"])
-    assert usage_log[0] == {"chapter": 1, "story_model": "gpt-oss-120b", "story_tokens": 1310,
-                            "analysis_model": "gpt-oss-20b", "analysis_tokens": 1000, "failed_attempts": 0}
+    assert usage_log[0] == {"chapter": 1, "story_model": "gpt-oss-120b", "story_model_source": None,
+                            "story_tokens": 1310, "analysis_model": "gpt-oss-20b", "analysis_model_source": None,
+                            "analysis_tokens": 1000, "failed_attempts": 0}
     labels = make_gallery.labels_from(usage_log)
     assert labels["story"] == "gpt-oss-120b" and labels["analysis"] == "gpt-oss-20b"
     mixed = [*usage_log, {**usage_log[0], "story_model": "gpt-oss-20b"}]
@@ -256,3 +257,5 @@ def test_a_stalled_chapter_is_retried_by_the_gallery_run(run, monkeypatch, chat_
     assert story["chapters"][0]["text"] == "Mira opened the door. The sea came in."
     assert chat_server.requests == 2 and run["sleeps"] == [make_gallery.BACKOFF_SECONDS[0]]
     assert events(run["log"]) == ["chapter_failed", "chapter_ok", "analysis"]
+    ok = make_gallery.read_events(run["log"])[1]
+    assert (ok["model"], ok["model_source"]) == ("m", "response")  # the local server's reply says "m"

@@ -138,3 +138,8 @@ def test_the_limiter_fallback_is_logged_once(log, fake_models, monkeypatch):
 
 def test_only_known_event_types_exist():
     assert events.EVENT_TYPES == {"chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback", "analysis"}
+
+
+def test_the_model_source_is_a_short_label_in_the_log():
+    record = events.clean_record(CHAPTER_OK, "v" * 32, model="openai/gpt-oss-120b", model_source="response")
+    assert record["model_source"] == "response"

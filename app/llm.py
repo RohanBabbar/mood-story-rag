@@ -121,7 +121,7 @@ def stream_chat(messages, max_tokens, temperature=0.85, token=None, repetition_p
     """
     if BACKEND == "local":
         if usage is not None:
-            usage["model"] = TEXT_MODEL.split("/")[-1]
+            usage.update(model=TEXT_MODEL.split("/")[-1], model_source="requested")
         yield from _stream_local(messages, max_tokens, temperature, repetition_penalty, use_adapter)
     else:
         yield from _stream_api(messages, max_tokens, temperature, token, model or TEXT_MODEL, timeout, fallback,
@@ -198,12 +198,23 @@ def request_timeout(timeout=None):
 USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
 
 
+def record_model(usage, chunk, requested):
+    """Note which model answered: the ID in the provider's response, exactly as returned, or the
+    requested ID only if the response carries none. `model_source` says which one it is."""
+    served = getattr(chunk, "model", None)
+    if isinstance(served, str) and served.strip():
+        usage.update(model=served.strip(), model_source="response")
+    elif usage.get("model_source") != "response":
+        usage.update(model=requested.split("/")[-1], model_source="requested")
+
+
 def add_usage(total, part):
     """Add one call's model and token counts to a running total (a dict, or None to skip)."""
     if total is None:
         return
-    if "model" in part:
-        total["model"] = part["model"]
+    for key in ("model", "model_source"):
+        if key in part:
+            total[key] = part[key]
     for key in USAGE_FIELDS:
         if key in part:
             total[key] = total.get(key, 0) + part[key]
@@ -391,7 +402,8 @@ def _call_api(messages, max_tokens, temperature, token, primary, timeout, fallba
                 stream_options={"include_usage": True} if TEXT_PROVIDER == "groq" else None,
             ):
                 if usage is not None:
-                    usage.update(read_usage(chunk), model=model.split("/")[-1])
+                    usage.update(read_usage(chunk))
+                    record_model(usage, chunk, model)
                 if chunk.choices and chunk.choices[0].delta.content:
                     started = True
                     yield chunk.choices[0].delta.content

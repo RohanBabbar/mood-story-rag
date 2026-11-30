@@ -123,8 +123,9 @@ def chapter_usage(n, events):
         return next((e for e in events if e["event"] == kind), {})
 
     ok, analysis = first("chapter_ok"), first("analysis")
-    return {"chapter": n, "story_model": ok.get("model"), "story_tokens": ok.get("total_tokens"),
-            "analysis_model": analysis.get("model"), "analysis_tokens": analysis.get("total_tokens"),
+    return {"chapter": n, "story_model": ok.get("model"), "story_model_source": ok.get("model_source"),
+            "story_tokens": ok.get("total_tokens"), "analysis_model": analysis.get("model"),
+            "analysis_model_source": analysis.get("model_source"), "analysis_tokens": analysis.get("total_tokens"),
             "failed_attempts": sum(e["event"] == "chapter_failed" for e in events)}
 
 

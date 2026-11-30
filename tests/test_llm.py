@@ -336,7 +336,8 @@ def test_groq_token_usage_is_requested_and_reported(groq):
         text = "".join(llm._stream_api([], 10, 0.5, primary="openai/gpt-oss-120b", usage=usage))
     assert text == "Once upon a time."
     assert UsageClient.options == [{"include_usage": True}]
-    assert usage == {"model": "gpt-oss-120b", "prompt_tokens": 900, "completion_tokens": 410, "total_tokens": 1310}
+    assert usage == {"model": "gpt-oss-120b", "model_source": "requested",  # these fake chunks carry no model ID
+                     "prompt_tokens": 900, "completion_tokens": 410, "total_tokens": 1310}
 
 
 @pytest.mark.parametrize("found, expected", [
@@ -388,3 +389,56 @@ def test_story_and_analysis_calls_get_the_connect_and_gap_limits():
     limits = llm.request_timeout()
     assert (limits.connect, limits.read) == (llm.CONNECT_TIMEOUT_SECONDS, llm.STREAM_GAP_TIMEOUT_SECONDS) == (10, 60)
     assert llm.request_timeout(llm.DESCRIBE_TIMEOUT_SECONDS) == 10  # the short follow-up keeps its own limit
+
+
+class ServedClient(FakeClient):
+    """Chunks that carry the model ID the provider says answered, like Groq's."""
+
+    served: ClassVar[dict] = {}
+
+    def chat_completion(self, messages, model, extra_body=None, **kwargs):
+        FakeClient.calls.append(model)
+        failure = FakeClient.failures.get(model)
+        if failure:
+            raise http_error(failure)
+        served = ServedClient.served.get(model)
+        return iter([Chunk(choices=[chunk("Once upon a time.").choices[0]], model=served),
+                     Chunk(choices=[], usage={"total_tokens": 9}, model=served)])
+
+
+def served_usage(failures, served):
+    usage = {}
+    FakeClient.failures, FakeClient.calls, ServedClient.served = failures, [], served
+    with mock.patch("huggingface_hub.InferenceClient", ServedClient):
+        "".join(llm._stream_api([], 10, 0.5, primary="openai/gpt-oss-120b", usage=usage))
+    return usage
+
+
+def test_the_logged_model_is_the_id_in_groqs_response_exactly_as_returned(groq):
+    usage = served_usage({}, {"openai/gpt-oss-120b": "openai/gpt-oss-120b"})
+    assert (usage["model"], usage["model_source"]) == ("openai/gpt-oss-120b", "response")
+
+
+def test_after_a_fallback_the_backup_models_response_id_is_logged(groq):
+    usage = served_usage({"openai/gpt-oss-120b": 429, "openai/gpt-oss-20b": 429},
+                         {"qwen/qwen3.8-27b": "qwen/qwen3.8-27b"})
+    assert FakeClient.calls == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+    assert (usage["model"], usage["model_source"]) == ("qwen/qwen3.8-27b", "response")
+
+
+def test_a_response_that_differs_from_the_request_is_logged_as_returned(groq):
+    # If the provider ever served something else under that name, the log shows what it said.
+    usage = served_usage({}, {"openai/gpt-oss-120b": "openai/gpt-oss-120b-2026-11"})
+    assert usage["model"] == "openai/gpt-oss-120b-2026-11"
+
+
+def test_without_a_response_id_the_requested_one_is_logged_and_marked_so(groq):
+    usage = served_usage({}, {})
+    assert (usage["model"], usage["model_source"]) == ("gpt-oss-120b", "requested")
+
+
+def test_analysis_totals_keep_the_model_source():
+    total = {}
+    llm.add_usage(total, {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 5})
+    llm.add_usage(total, {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 7})
+    assert total == {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 12}

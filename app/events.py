@@ -17,7 +17,8 @@ CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK = "chapter_ok", "chapter
 ANALYSIS = "analysis"  # the JSON analysis after a chapter, on its own model with its own rate limit
 EVENT_TYPES = {CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK, ANALYSIS}
 # Every field a line may have, with its type. Strings are short labels, never free text.
-FIELDS = {"ts": str, "visitor": str, "event": str, "limit": str, "model": str,
+# "model_source" is "response" (the ID the provider returned) or "requested" (the ID we asked for).
+FIELDS = {"ts": str, "visitor": str, "event": str, "limit": str, "model": str, "model_source": str,
           "prompt_tokens": int, "completion_tokens": int, "total_tokens": int,
           "byo": bool}  # the visitor used their own Groq key (never the key itself)
 MAX_LABEL = 80  # longer than any model id or hash; anything longer is not a label
