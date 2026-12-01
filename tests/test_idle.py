@@ -2,7 +2,10 @@
 import base64
 import hashlib
 import re
+import shutil
+import subprocess
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
@@ -77,3 +80,42 @@ def test_hidden_tabs_wait_ten_minutes_by_default():
     from app import config
 
     assert config.HIDDEN_PAUSE_MINUTES == 10
+
+
+# === The ?ref= tag survives a pause ===
+
+NODE = shutil.which("node")
+# Just enough browser for the two scripts: storage, the page URL, and the resume link.
+FAKE_BROWSER = """
+const store = {}, link = {href: "/"}, timers = [];
+globalThis.sessionStorage = {getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = String(v); }};
+globalThis.location = {search: process.argv[1], replace: () => {}};
+globalThis.addEventListener = () => {};
+globalThis.setInterval = f => timers.push(f);
+globalThis.document = {hidden: true, addEventListener: () => {}, querySelectorAll: () => [],
+  querySelector: s => s === "a.resume" ? link : null, getElementById: () => null};
+"""
+
+
+def resume_link(search):
+    """Pause a page opened at `search`, then return the paused page's resume link."""
+    guard = re.search(r"<script>(.*)</script>", guard_script(0, 0.0001), re.DOTALL).group(1)
+    program = FAKE_BROWSER + guard + "\nDate.now = () => 1e15; timers[0]();\n" + READ_SAVED_STORY + "\nconsole.log(link.href);"
+    return subprocess.run([NODE, "-e", program, search], capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.mark.skipif(not NODE, reason="needs node to run the page scripts")
+@pytest.mark.parametrize("search, link", [
+    ("?ref=gallery", "/?ref=gallery"), ("?ref=%20GitHub%20", "/?ref=github"),
+    ("", "/"), ("?ref=%22%3E%3Cscript%3E", "/"), ("?ref=javascript:alert(1)", "/"), ("?ref=" + "a" * 33, "/"),
+])
+def test_resuming_keeps_the_pages_ref_tag_and_nothing_else(search, link):
+    assert resume_link(search) == link
+
+
+def test_the_paused_page_policy_is_unchanged_apart_from_the_script_hash():
+    from app.idle import PAUSED_PAGE_CSP
+
+    assert re.sub(r"'sha256-[^']+'", "'sha256-…'", PAUSED_PAGE_CSP) == (
+        "default-src 'none'; script-src 'sha256-…'; style-src 'unsafe-inline'; connect-src 'none'; "
+        "img-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")

@@ -6,15 +6,19 @@ interaction, or while the tab is hidden, the page navigates to /paused: a plain 
 that loads no Gradio code, so the browser closes the heartbeat. Resuming loads the app again.
 
 Before leaving, the page copies the visible story text into this tab's sessionStorage, and /paused
-shows it read-only. It stays in the visitor's browser: nothing is sent to the server.
+shows it read-only. It stays in the visitor's browser: nothing is sent to the server. The page's ?ref= tag
+is kept the same way, so "resume" returns to the same tagged URL.
 """
 import base64
 import hashlib
 import html
 
+from app.events import REF_PATTERN
+
 PAUSED_PATH = "/paused"
 BUSY_MARKER = "data-busy"  # set on the story while a chapter is being written or illustrated
 SAVED_STORY_KEY = "mood-story-paused"  # sessionStorage key shared by the guard and the paused page
+SAVED_REF_KEY = "mood-story-ref"  # the page's ?ref= tag, so "resume" returns to the same tagged URL
 
 # The paused page's only script: read the saved chapters and show them as plain text. textContent
 # (never innerHTML) means saved text can't become markup, and it makes no network requests.
@@ -29,6 +33,11 @@ if (saved.length) {{
     }}
   }}
   box.hidden = false;
+}}
+// The resume link keeps the page's ?ref= tag, only if it has the shape of a log label.
+const ref = sessionStorage.getItem("{SAVED_REF_KEY}") || "";
+if (/^{REF_PATTERN.pattern}$/.test(ref)) {{
+  document.querySelector("a.resume").href = "/?ref=" + ref;
 }}
 """
 _SCRIPT_HASH = base64.b64encode(hashlib.sha256(READ_SAVED_STORY.encode()).digest()).decode()
@@ -87,6 +96,10 @@ def guard_script(idle_minutes, hidden_minutes):
   const busy = () => !!document.querySelector("[{BUSY_MARKER}], .wrap.pending, .wrap.generating");
   // Copy the visible chapters' text into this tab's sessionStorage for the paused page. Text only.
   const saveStory = () => {{
+    try {{  // the ?ref= tag, so the paused page's resume link keeps it
+      const ref = (new URLSearchParams(location.search).get("ref") || "").trim().toLowerCase();
+      sessionStorage.setItem("{SAVED_REF_KEY}", ref);
+    }} catch (e) {{}}
     try {{
       const chapters = [...document.querySelectorAll(".book .chapter")].map(c => ({{
         heading: "Chapter " + (c.querySelector(".numeral")?.textContent || "").replace(".", ""),
