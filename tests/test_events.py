@@ -143,3 +143,41 @@ def test_only_known_event_types_exist():
 def test_the_model_source_is_a_short_label_in_the_log():
     record = events.clean_record(CHAPTER_OK, "v" * 32, model="openai/gpt-oss-120b", model_source="response")
     assert record["model_source"] == "response"
+
+
+def test_a_chapter_past_the_deadline_stops_cleanly_is_logged_failed_and_not_counted(log, fake_models, monkeypatch):
+    import time
+
+    closed, warnings = [], []
+
+    def endless(messages, length, token, use_adapter=True, usage=None, api_key=None):
+        usage["model"] = "openai/gpt-oss-120b"
+        try:
+            while True:  # a reply that keeps coming, so only the total deadline can stop it
+                time.sleep(0.05)
+                yield "and then "
+        finally:
+            closed.append(True)
+
+    working = main.stream_story
+    monkeypatch.setattr(main, "CHAPTER_DEADLINE_SECONDS", 0.3)
+    monkeypatch.setattr(main, "stream_story", endless)
+    monkeypatch.setattr(main.gr, "Warning", warnings.append)
+    started = time.monotonic()
+    story = write_once()
+    assert time.monotonic() - started < 2
+    assert story["chapters"] == []  # the half-written chapter is dropped; the story is as it was
+    assert closed == [True]  # the model request was ended, not left running
+    assert warnings == [main.TOO_SLOW] and "wasn't counted" in main.TOO_SLOW
+    (failed,) = lines(log)
+    assert failed["event"] == CHAPTER_FAILED and failed["model"] == "openai/gpt-oss-120b"
+    # The limit is 1 chapter a day; the stopped one didn't use it, so this one is allowed and counted.
+    monkeypatch.setattr(main, "stream_story", working)
+    assert len(write_once()["chapters"]) == 1
+    assert [e["event"] for e in lines(log)] == [CHAPTER_FAILED, CHAPTER_OK, ANALYSIS]
+
+
+def test_the_deadline_is_5_minutes_by_default():
+    from app import config
+
+    assert config.CHAPTER_DEADLINE_SECONDS == 300 and "5 minutes" in main.TOO_SLOW

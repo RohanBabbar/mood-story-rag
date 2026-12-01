@@ -392,35 +392,42 @@ def _call_api(messages, max_tokens, temperature, token, primary, timeout, fallba
     else:
         client = InferenceClient(provider="auto", api_key=token, timeout=timeout)
         retry_statuses = FALLBACK_STATUSES
-    error = None
-    for model in models_to_try(primary, TEXT_FALLBACK_MODELS if fallback else []):
-        started = False
-        try:
-            for chunk in client.chat_completion(
-                messages, model=model, stream=True, max_tokens=max_tokens, temperature=temperature, top_p=0.95,
-                extra_body=request_options(model),
-                stream_options={"include_usage": True} if TEXT_PROVIDER == "groq" else None,
-            ):
-                if usage is not None:
-                    usage.update(read_usage(chunk))
-                    record_model(usage, chunk, model)
-                if chunk.choices and chunk.choices[0].delta.content:
-                    started = True
-                    yield chunk.choices[0].delta.content
-            return
-        except httpx.TimeoutException as e:
-            # No connection, or no new piece for too long: a stalled request, safe to try again.
-            raise StoryError(STALLED) from e
-        except HfHubHTTPError as e:
-            error = e
-            # Switching models halfway through a chapter would produce a jarring seam, so only
-            # fall back before any text has been shown.
-            if started or status_of(e) not in retry_statuses:
-                break
-            print(f"[text] {model} failed with {status_of(e)}; trying the next model")
-    if TEXT_PROVIDER == "groq":
-        raise StoryError(explain_groq_error(error, own_key=bool(api_key))) from error
-    raise StoryError(explain_hf_error(error)) from error
+    # Always close the client, which closes its open response: when a caller stops reading early
+    # (the chapter deadline, a visitor leaving), the model request ends instead of running on.
+    try:
+        error = None
+        for model in models_to_try(primary, TEXT_FALLBACK_MODELS if fallback else []):
+            started = False
+            try:
+                for chunk in client.chat_completion(
+                    messages, model=model, stream=True, max_tokens=max_tokens, temperature=temperature, top_p=0.95,
+                    extra_body=request_options(model),
+                    stream_options={"include_usage": True} if TEXT_PROVIDER == "groq" else None,
+                ):
+                    if usage is not None:
+                        usage.update(read_usage(chunk))
+                        record_model(usage, chunk, model)
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        started = True
+                        yield chunk.choices[0].delta.content
+                return
+            except httpx.TimeoutException as e:
+                # No connection, or no new piece for too long: a stalled request, safe to try again.
+                raise StoryError(STALLED) from e
+            except HfHubHTTPError as e:
+                error = e
+                # Switching models halfway through a chapter would produce a jarring seam, so only
+                # fall back before any text has been shown.
+                if started or status_of(e) not in retry_statuses:
+                    break
+                print(f"[text] {model} failed with {status_of(e)}; trying the next model")
+        if TEXT_PROVIDER == "groq":
+            raise StoryError(explain_groq_error(error, own_key=bool(api_key))) from error
+        raise StoryError(explain_hf_error(error)) from error
+    finally:
+        close = getattr(client, "close", None)
+        if close:
+            close()
 
 
 def explain_groq_error(e, own_key=False):

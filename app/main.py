@@ -8,6 +8,7 @@ import time
 import uuid
 import zipfile
 from collections import deque
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,6 +18,7 @@ from app.config import (
     ADAPTER_REPO,
     BACKEND,
     BYO_CHAPTERS_PER_DAY,
+    CHAPTER_DEADLINE_SECONDS,
     CHAPTERS_PER_DAY,
     EVENTS_DIR,
     EVENTS_VOLUME,
@@ -364,6 +366,10 @@ def notice(message, story):
     yield story_view(story)
 
 
+TOO_SLOW = (f"The chapter took longer than {CHAPTER_DEADLINE_SECONDS / 60:g} minutes and was stopped. "
+            "It wasn't counted against your daily chapters; please try again.")
+
+
 def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length, model_choice=FINE_TUNED,
                   own_key="", request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
     """Stream the next chapter (or the first one), then analyse and illustrate it."""
@@ -407,13 +413,17 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
     started = last_render = time.monotonic()
     usage = {}  # the model that answered and its token counts, for the usage log
     try:
-        for piece in stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED, usage=usage,
-                                  api_key=api_key):
-            chapter["text"] += piece
-            # Throttle UI updates; re-rendering on every token is wasteful.
-            if time.monotonic() - last_render > 0.08:
-                last_render = time.monotonic()
-                yield story_view(story, "writing")
+        # closing() ends the model request as soon as we stop reading, e.g. at the deadline.
+        with closing(stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED, usage=usage,
+                                  api_key=api_key)) as pieces:
+            for piece in pieces:
+                chapter["text"] += piece
+                if CHAPTER_DEADLINE_SECONDS and time.monotonic() - started > CHAPTER_DEADLINE_SECONDS:
+                    raise StoryError(TOO_SLOW)
+                # Throttle UI updates; re-rendering on every token is wasteful.
+                if time.monotonic() - last_render > 0.08:
+                    last_render = time.monotonic()
+                    yield story_view(story, "writing")
         chapter["text"] = trim_to_last_sentence(chapter["text"])
         if not chapter["text"]:
             raise StoryError("The model returned an empty chapter. Please try again.")

@@ -442,3 +442,24 @@ def test_analysis_totals_keep_the_model_source():
     llm.add_usage(total, {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 5})
     llm.add_usage(total, {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 7})
     assert total == {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 12}
+
+
+class ClosingClient(FakeClient):
+    closed = 0
+
+    def close(self):
+        ClosingClient.closed += 1
+
+    def chat_completion(self, messages, model, extra_body=None, **kwargs):
+        return iter([chunk(f"{n} ") for n in range(100)])
+
+
+def test_the_client_is_closed_when_the_reader_stops_early_or_finishes():
+    ClosingClient.closed = 0
+    with mock.patch("huggingface_hub.InferenceClient", ClosingClient):
+        pieces = llm._stream_api([], 10, 0.5, token="t")
+        assert next(pieces) == "0 "
+        pieces.close()  # e.g. the chapter deadline
+        assert ClosingClient.closed == 1
+        assert "".join(llm._stream_api([], 10, 0.5, token="t")).startswith("0 1 2")
+        assert ClosingClient.closed == 2
