@@ -81,7 +81,7 @@ def content_policy(code):
 
 REQUESTED_NOTE = "requested model; response ID not recorded"
 # Shown on a chapter only when its source differs from the rest of its story.
-SOURCE_NOTES = {"requested": REQUESTED_NOTE, "response": "ID from the response"}
+SOURCE_NOTES = {"requested": REQUESTED_NOTE, "response": "ID from the provider's response"}
 
 
 def chapter_models(story, n):

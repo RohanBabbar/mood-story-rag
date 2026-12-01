@@ -23,6 +23,28 @@ def page(docs):
     return build_gallery.build(docs)
 
 
+def shown(html):
+    """The page's text as a browser displays it: tags dropped, entities like &#x27; decoded."""
+    from html.parser import HTMLParser
+
+    class Text(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.parts, self.alts, self.tags = [], [], []
+
+        def handle_starttag(self, tag, attrs):
+            self.tags.append(tag)
+            self.alts += [v for k, v in attrs if k == "alt"]
+
+        def handle_data(self, data):
+            self.parts.append(data)
+
+    parser = Text()
+    parser.feed(html)
+    shown.alts, shown.tags = parser.alts, parser.tags
+    return "".join(parser.parts)
+
+
 def test_results_come_from_the_eval_files_and_show_bm25_winning_at_4(docs):
     html = page(docs)
     numbers = build_gallery.results()
@@ -291,8 +313,8 @@ def test_requested_models_are_never_shown_as_reported(docs):
     assert html.count(note) == 1 and f"analysis y (story and analysis: {note})" in html  # once, on the summary line
     # Chapter 2 matches the story, so plain IDs; chapter 1 came from the response, which differs, so it says so.
     assert "story gpt-oss-20b, analysis openai/gpt-oss-20b</p>" in html
-    assert ("story gpt-oss-120b (ID from the response), "
-            "analysis openai/gpt-oss-20b (ID from the response)</p>") in html
+    assert ("story gpt-oss-120b (ID from the provider's response), "
+            "analysis openai/gpt-oss-20b (ID from the provider's response)") in shown(html)
 
 
 def test_a_wholly_requested_story_has_one_note_and_plain_chapter_lines(docs):
@@ -308,3 +330,18 @@ def test_old_logs_without_a_source_follow_the_storys_marking(docs):
              "usage_log": [{"chapter": 1, "story_model": "gpt-oss-120b", "analysis_model": None}]}
     assert build_gallery.chapter_models(story, 1) == "story gpt-oss-120b, analysis: not recorded"
     assert build_gallery.chapter_models({"folder": "x"}, 1) == ""  # no usage log, no per-chapter line
+
+
+def test_quotes_and_ampersands_display_as_written_and_markup_stays_text(docs, tmp_path):
+    tricky = """Imen's "glass" hound & the <b>sea</b> > 3 < 4"""
+    picture = tmp_path / "art.jpg"
+    Image.new("RGB", (64, 64), "teal").save(picture)
+    story = {"chapters": [{"prompt": "x", "text": tricky, "image": str(picture), "scene": tricky}]}
+    make_gallery.save_story("02-tricky", tricky, tricky, "Fantasy", "Eerie", [], story, "2026-12-01",
+                            out=docs / "stories")
+    html = page(docs)
+    text = shown(html)
+    assert text.count(tricky) == 3  # title, premise and chapter text, each exactly as written
+    assert f"Illustration: {tricky}" in shown.alts
+    assert "b" not in shown.tags  # the <b> stayed text: escaped once, never markup
+    assert "&amp;#x27;" not in html and "&amp;amp;" not in html and "&amp;quot;" not in html  # never twice
