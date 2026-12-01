@@ -2,7 +2,7 @@
 
 A web app for writers and game masters that writes illustrated, multi-chapter stories and feeds relevant passages from their uploaded lore files into each chapter.
 
-**[Try the live demo](https://rohanbabbar913--mood-story-web.us-east.modal.run)** (no sign-in; the first load can be slow while the server wakes up)
+**[Try the live demo](https://rohanbabbar913--mood-story-web.us-east.modal.run)** (no sign-in; the first load can be slow while the server wakes up). It runs on free credit with daily limits; see [Demo availability & usage tracking](#demo-availability--usage-tracking). The [gallery of finished stories](https://rohanbabbar.github.io/mood-story-rag/) works even when the demo is offline.
 
 [![CI](https://github.com/RohanBabbar/mood-story-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/RohanBabbar/mood-story-rag/actions/workflows/ci.yml)
 
@@ -142,7 +142,7 @@ MODEL_BACKEND=local python run.py
 
 ## Deploy
 
-The live demo runs on [Modal](https://modal.com): a 4-core CPU container that starts when someone opens the page and shuts down after 5 idle minutes, so it only spends Modal's free monthly credits while in use. Text comes from Groq; the CPU draws each picture with SD-Turbo while the chapter is already on screen.
+The live demo runs on [Modal](https://modal.com): a 2-core CPU container (0.5 core with `IMAGE_PROVIDER=none`) that starts when someone opens the page and shuts down after 60 idle seconds, so it only spends Modal's free monthly credit while in use. Text comes from Groq; the CPU draws each picture with SD-Turbo while the chapter is already on screen.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -178,6 +178,41 @@ modal deploy deploy/modal_app.py              # prints the public URL
 `docs/` is a static gallery of pre-generated stories that works even when the live app is offline. It is built from `docs/stories/*/story.json` and the results in `eval/results/` by `python -m scripts.build_gallery`; `python -m scripts.make_gallery` writes new stories (it uses Groq tokens). Settings are in `docs/site.json`: the live app's URL and an optional GoatCounter site code for cookie-free page counts.
 
 Link to it with a `?ref=` tag so page counts show where visitors came from, for example `?ref=resume`, `?ref=linkedin` or `?ref=github`. The gallery's own "Try live generation" button adds `?ref=gallery`.
+
+## Demo availability & usage tracking
+
+The live demo is a portfolio project paid for with free allowances, not a service. Here is what that means for visitors, and exactly what it records.
+
+**What it runs on**
+
+- **Modal's free monthly credit** pays for the server. It runs only while someone has the page open and stops 60 seconds after the last one leaves. A tab left idle or hidden for 10 minutes is sent to a plain "paused" page, so a forgotten tab doesn't keep the server running. If the month's credit runs out, the demo is offline until it renews.
+- **Groq's free tier** writes the text. Groq limits each model separately, so when a model is rate-limited or unavailable the call moves to the next one. Stories try gpt-oss-120b, then gpt-oss-20b, then qwen3.8-27b; the analysis tries gpt-oss-20b, then qwen3.8-27b. A chapter may therefore be written by a smaller model than usual; the app logs which model actually answered.
+- **The [gallery](https://rohanbabbar.github.io/mood-story-rag/)** is static GitHub Pages with five pre-generated stories, so it stays up when the demo is offline or out of chapters for the day. Each story lists the models and tokens recorded when it was written.
+
+**Daily limits** (reset at midnight UTC)
+
+| Limit | On the live demo | When it's reached |
+|---|---|---|
+| Per visitor | 3 chapters | The message points to the gallery; an own Groq key still works |
+| Everyone together | 60 chapters | Same, for everyone, until the next day |
+| Own Groq key | 10 chapters per visitor | Uses the visitor's own Groq allowance, so it isn't part of the shared 60 |
+| Limit store unreachable | 10 chapters per container | A fallback cap so an outage can't mean unlimited use |
+
+Only finished chapters count. A chapter that fails, or is stopped after 5 minutes, doesn't use up a visitor's chapters. An own key is used for that visitor's requests only and is never stored or logged.
+
+**What is logged**
+
+One JSON line per event, written to a Modal Volume that only the owner can read. Each line can contain only these fields, and the code refuses anything else:
+
+- the time (UTC) and the event: `visit` (the page was opened), `chapter_ok`, `chapter_failed`, `analysis`, `limit_hit` or `limiter_fallback`
+- a visitor ID: an HMAC of the IP address with a random salt that changes every UTC day, so the same person can be counted within a day but not linked across days or back to an address once that day's salt is deleted (salts are kept 7 days)
+- the model ID, whether it came from Groq's response or is the one requested, and token counts
+- which limit was hit, and whether the visitor used their own key (yes or no)
+- the `?ref=` tag, only if it is one of `KNOWN_REFS` (`gallery`, `resume`, `linkedin`, `github` by default); any other value is logged as `other`, so a link can't put a name or email into the log. A tab that resumes from the paused page keeps its tag, and the reload counts as another visit.
+
+**What is not logged:** prompts, stories, uploaded lore, Groq keys and IP addresses. To write a chapter, the prompt and relevant lore passages are sent to Groq, under Groq's own terms; Modal and Groq keep their own request logs, which this app doesn't control. Generated pictures and exports are deleted from the server after 24 hours, and the story shown on the paused page stays in the visitor's own browser tab.
+
+The gallery counts page views with [GoatCounter](https://www.goatcounter.com) (cookie-free) only when a site code is set in `docs/site.json`; it is off by default. `python -m scripts.usage_stats` summarises the app's log per day: chapters, visitors, limits hit, tokens per model, and visits and chapters per `?ref=` tag.
 
 ## Licenses and content
 
