@@ -80,12 +80,15 @@ def content_policy(code):
 
 
 REQUESTED_NOTE = "requested model; response ID not recorded"
+# Shown on a chapter only when its source differs from the rest of its story.
+SOURCE_NOTES = {"requested": REQUESTED_NOTE, "response": "ID from the response"}
 
 
 def chapter_models(story, n):
     """'story X, analysis Y' for chapter n from the story's usage log, or "" if it has none.
 
-    Models logged as requested (not read from the provider's response) are marked as such.
+    The story's own source is noted once, on its summary line; a model gets a note here only when
+    its source differs from the story's (an entry with no source follows the story).
     """
     log = {c["chapter"]: c for c in story.get("usage_log") or []}.get(n)
     if not log:
@@ -96,8 +99,9 @@ def chapter_models(story, n):
         if not model:
             parts.append(f"{role}: not recorded")
             continue
-        requested = (log.get(f"{role}_model_source") or story.get("model_source")) != "response"
-        parts.append(f"{role} {model}" + (f" ({REQUESTED_NOTE})" if requested else ""))
+        source = log.get(f"{role}_model_source") or story.get("model_source")
+        differs = source in SOURCE_NOTES and source != story.get("model_source")
+        parts.append(f"{role} {model}" + (f" ({SOURCE_NOTES[source]})" if differs else ""))
     return ", ".join(parts)
 
 
@@ -117,7 +121,7 @@ def render_story(story, first=False):
         paragraphs = "".join(f"<p>{e(p)}</p>" for p in chapter["text"].split("\n") if p.strip())
         chapters.append(f'<section class="chapter"><h4>Chapter {n}</h4>{written_by}{direction}{picture}'
                         f'{paragraphs}</section>')
-    requested = f" ({REQUESTED_NOTE})" if story.get("model_source") == "requested" else ""
+    requested = f" (story and analysis: {REQUESTED_NOTE})" if story.get("model_source") == "requested" else ""
     return (
         f'<article class="story" id="{e(story["folder"])}">'
         f'<details{" open" if first else ""}><summary><h3>{e(story["title"])}</h3>'

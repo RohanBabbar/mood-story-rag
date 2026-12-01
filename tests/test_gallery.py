@@ -288,14 +288,23 @@ def test_requested_models_are_never_shown_as_reported(docs):
     assert record["model_source"] == "requested"  # one requested ID is enough to mark the story
     html = page(docs)
     note = build_gallery.REQUESTED_NOTE
-    assert f"story gpt-oss-20b ({note}), analysis openai/gpt-oss-20b ({note})" in html
-    assert "story gpt-oss-120b, analysis" in html  # the chapter whose IDs came from the response has no note
-    assert f"analysis y ({note})" in html  # the story's summary label carries it too
+    assert html.count(note) == 1 and f"analysis y (story and analysis: {note})" in html  # once, on the summary line
+    # Chapter 2 matches the story, so plain IDs; chapter 1 came from the response, which differs, so it says so.
+    assert "story gpt-oss-20b, analysis openai/gpt-oss-20b</p>" in html
+    assert ("story gpt-oss-120b (ID from the response), "
+            "analysis openai/gpt-oss-20b (ID from the response)</p>") in html
+
+
+def test_a_wholly_requested_story_has_one_note_and_plain_chapter_lines(docs):
+    logged_story(docs, "02-door", [("gpt-oss-120b", "requested"), ("gpt-oss-20b", "requested")])
+    html = page(docs)
+    assert html.count(build_gallery.REQUESTED_NOTE) == 1
+    assert "story gpt-oss-120b, analysis openai/gpt-oss-20b</p>" in html
+    assert "story gpt-oss-20b, analysis openai/gpt-oss-20b</p>" in html
 
 
 def test_old_logs_without_a_source_follow_the_storys_marking(docs):
     story = {"folder": "02-door", "model_source": "requested",
              "usage_log": [{"chapter": 1, "story_model": "gpt-oss-120b", "analysis_model": None}]}
-    assert build_gallery.chapter_models(story, 1) == (f"story gpt-oss-120b ({build_gallery.REQUESTED_NOTE}), "
-                                                      "analysis: not recorded")
+    assert build_gallery.chapter_models(story, 1) == "story gpt-oss-120b, analysis: not recorded"
     assert build_gallery.chapter_models({"folder": "x"}, 1) == ""  # no usage log, no per-chapter line
