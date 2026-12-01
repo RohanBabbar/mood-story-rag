@@ -1,7 +1,7 @@
 """The daily usage report built from the event log."""
 import json
 
-from scripts.usage_stats import MODEL_COLUMNS, daily_rows, format_table, model_rows, read_events
+from scripts.usage_stats import MODEL_COLUMNS, daily_rows, format_table, model_name, model_rows, read_events
 
 
 def event(day, kind, visitor="v1", **fields):
@@ -39,3 +39,22 @@ def test_tokens_are_totalled_per_model_so_each_limit_can_be_checked():
         {"day": "2026-11-27", "model": "gpt-oss-20b", "calls": 1, "total tokens": 900},
     ]
     assert "gpt-oss-20b" in format_table(model_rows(events), MODEL_COLUMNS)
+
+
+def test_a_model_counts_once_with_or_without_its_vendor_prefix(tmp_path):
+    lines = [
+        {"ts": "2026-12-01T10:00:00+00:00", "event": "chapter_ok", "model": "gpt-oss-120b", "total_tokens": 1000},
+        {"ts": "2026-12-01T11:00:00+00:00", "event": "chapter_ok", "model": "openai/gpt-oss-120b",
+         "model_source": "response", "total_tokens": 2000},
+        {"ts": "2026-12-01T11:00:01+00:00", "event": "analysis", "model": "qwen/qwen3.8-27b", "total_tokens": 500},
+    ]
+    log = tmp_path / "events.jsonl"
+    raw = "".join(json.dumps(line) + "\n" for line in lines)
+    log.write_text(raw)
+    events, _ = read_events([log])
+    assert model_rows(events) == [
+        {"day": "2026-12-01", "model": "gpt-oss-120b", "calls": 2, "total tokens": 3000},
+        {"day": "2026-12-01", "model": "qwen3.8-27b", "calls": 1, "total tokens": 500},
+    ]
+    assert log.read_text() == raw  # the raw log is only read, never rewritten
+    assert model_name(None) == "?"

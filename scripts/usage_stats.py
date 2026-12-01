@@ -61,12 +61,19 @@ def daily_rows(events):
 MODEL_COLUMNS = ("day", "model", "calls", "total tokens")
 
 
+def model_name(model):
+    """The model ID without its vendor prefix, so "openai/gpt-oss-120b" (the ID in Groq's response,
+    logged since ec4aae8) and "gpt-oss-120b" (the requested ID, logged before) count as one model.
+    The log itself keeps whatever was written."""
+    return str(model).rsplit("/", 1)[-1] if model else "?"
+
+
 def model_rows(events):
     """Total tokens per model per day, from chapter and analysis events that report them."""
     totals = defaultdict(lambda: [0, 0])
     for e in events:
         if e.get("event") in ("chapter_ok", "analysis") and "total_tokens" in e:
-            entry = totals[(e.get("ts", "")[:10], e.get("model", "?"))]
+            entry = totals[(e.get("ts", "")[:10], model_name(e.get("model")))]
             entry[0] += 1
             entry[1] += e["total_tokens"]
     return [{"day": day, "model": model, "calls": calls, "total tokens": tokens}
