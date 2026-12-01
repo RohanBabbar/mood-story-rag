@@ -79,6 +79,28 @@ def content_policy(code):
     ])
 
 
+REQUESTED_NOTE = "requested model; response ID not recorded"
+
+
+def chapter_models(story, n):
+    """'story X, analysis Y' for chapter n from the story's usage log, or "" if it has none.
+
+    Models logged as requested (not read from the provider's response) are marked as such.
+    """
+    log = {c["chapter"]: c for c in story.get("usage_log") or []}.get(n)
+    if not log:
+        return ""
+    parts = []
+    for role in ("story", "analysis"):
+        model = log.get(f"{role}_model")
+        if not model:
+            parts.append(f"{role}: not recorded")
+            continue
+        requested = (log.get(f"{role}_model_source") or story.get("model_source")) != "response"
+        parts.append(f"{role} {model}" + (f" ({REQUESTED_NOTE})" if requested else ""))
+    return ", ".join(parts)
+
+
 def render_story(story, first=False):
     e = html.escape
     models = story["models"]
@@ -90,14 +112,18 @@ def render_story(story, first=False):
             picture = (f'<img src="stories/{e(story["folder"])}/{e(chapter["image"])}" alt="{e(chapter["alt"])}" '
                        'loading="lazy" decoding="async" width="768" height="512">')
         direction = f'<p class="direction">{e(chapter["direction"])}</p>' if chapter.get("direction") else ""
+        written_by = chapter_models(story, n)
+        written_by = f'<p class="label">{e(written_by)}</p>' if written_by else ""
         paragraphs = "".join(f"<p>{e(p)}</p>" for p in chapter["text"].split("\n") if p.strip())
-        chapters.append(f'<section class="chapter"><h4>Chapter {n}</h4>{direction}{picture}{paragraphs}</section>')
+        chapters.append(f'<section class="chapter"><h4>Chapter {n}</h4>{written_by}{direction}{picture}'
+                        f'{paragraphs}</section>')
+    requested = f" ({REQUESTED_NOTE})" if story.get("model_source") == "requested" else ""
     return (
         f'<article class="story" id="{e(story["folder"])}">'
         f'<details{" open" if first else ""}><summary><h3>{e(story["title"])}</h3>'
         f'<p class="premise">{e(story["premise"])}</p>'
         f'<p class="label">Pre-generated {e(story["generated"])} · {e(story["genre"])}, {e(story["mood"])} · '
-        f'story {e(models["story"])}, analysis {e(models["analysis"])}, pictures {e(models["pictures"])} · '
+        f'story {e(models["story"])}, analysis {e(models["analysis"])}{e(requested)}, pictures {e(models["pictures"])} · '
         f'lore: {e(lore)}</p></summary>'
         f'{"".join(chapters)}</details></article>'
     )

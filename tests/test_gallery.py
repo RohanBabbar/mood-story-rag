@@ -259,3 +259,43 @@ def test_a_stalled_chapter_is_retried_by_the_gallery_run(run, monkeypatch, chat_
     assert events(run["log"]) == ["chapter_failed", "chapter_ok", "analysis"]
     ok = make_gallery.read_events(run["log"])[1]
     assert (ok["model"], ok["model_source"]) == ("m", "response")  # the local server's reply says "m"
+
+
+def logged_story(docs, folder, sources):
+    """A story with a usage log whose chapters' models came from `sources` ("response"/"requested")."""
+    usage_log = [{"chapter": n, "story_model": model, "story_model_source": source, "story_tokens": 1,
+                  "analysis_model": "openai/gpt-oss-20b", "analysis_model_source": source, "analysis_tokens": 1,
+                  "failed_attempts": 0}
+                 for n, (model, source) in enumerate(sources, 1)]
+    story = {"chapters": [{"prompt": f"Step {n}", "text": f"Chapter {n}.", "image": None}
+                          for n in range(1, len(sources) + 1)]}
+    return make_gallery.save_story(folder, "Door", "A door", "Fantasy", "Eerie", [], story, "2026-12-01",
+                                   out=docs / "stories", labels={"story": "x", "analysis": "y", "pictures": "z"},
+                                   usage_log=usage_log)
+
+
+def test_each_chapter_shows_the_models_from_its_usage_log(docs):
+    record = logged_story(docs, "02-door", [("openai/gpt-oss-120b", "response"), ("qwen/qwen3.8-27b", "response")])
+    assert record["model_source"] == "response"
+    html = page(docs)
+    assert "story openai/gpt-oss-120b, analysis openai/gpt-oss-20b</p>" in html
+    assert "story qwen/qwen3.8-27b, analysis openai/gpt-oss-20b</p>" in html  # the fallback chapter, named
+    assert build_gallery.REQUESTED_NOTE not in html  # every model here came from Groq's response
+
+
+def test_requested_models_are_never_shown_as_reported(docs):
+    record = logged_story(docs, "02-door", [("gpt-oss-120b", "response"), ("gpt-oss-20b", "requested")])
+    assert record["model_source"] == "requested"  # one requested ID is enough to mark the story
+    html = page(docs)
+    note = build_gallery.REQUESTED_NOTE
+    assert f"story gpt-oss-20b ({note}), analysis openai/gpt-oss-20b ({note})" in html
+    assert "story gpt-oss-120b, analysis" in html  # the chapter whose IDs came from the response has no note
+    assert f"analysis y ({note})" in html  # the story's summary label carries it too
+
+
+def test_old_logs_without_a_source_follow_the_storys_marking(docs):
+    story = {"folder": "02-door", "model_source": "requested",
+             "usage_log": [{"chapter": 1, "story_model": "gpt-oss-120b", "analysis_model": None}]}
+    assert build_gallery.chapter_models(story, 1) == (f"story gpt-oss-120b ({build_gallery.REQUESTED_NOTE}), "
+                                                      "analysis: not recorded")
+    assert build_gallery.chapter_models({"folder": "x"}, 1) == ""  # no usage log, no per-chapter line

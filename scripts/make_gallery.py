@@ -91,6 +91,10 @@ def save_story(folder, title, premise, genre, mood, lore_names, story, generated
     record = {"title": title, "premise": premise, "genre": genre, "mood": mood, "lore": lore_names,
               "generated": generated, "models": labels or models(), "pre_generated": True, "chapters": chapters}
     if usage_log is not None:
+        # "response" only if every model on the story came from the provider's response.
+        sources = {c.get(f"{role}_model_source") for c in usage_log for role in ("story", "analysis")
+                   if c.get(f"{role}_model")}
+        record["model_source"] = "response" if sources == {"response"} else "requested"
         record["usage_log"] = usage_log
     (target / "story.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n")
     return record
