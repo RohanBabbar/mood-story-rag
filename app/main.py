@@ -31,6 +31,7 @@ from app.config import (
     IMAGE_MODEL,
     IMAGE_PROVIDER,
     IMAGES_ENABLED,
+    KNOWN_REFS,
     LIMITS_DICT,
     MAX_LORE_FILE_MB,
     MAX_LORE_FILES,
@@ -43,7 +44,17 @@ from app.config import (
     TEXT_PROVIDER,
     TRUSTED_PROXY_HOPS,
 )
-from app.events import ANALYSIS, CHAPTER_FAILED, CHAPTER_OK, LIMIT_HIT, LIMITER_FALLBACK, EventLog, volume_committer
+from app.events import (
+    ANALYSIS,
+    CHAPTER_FAILED,
+    CHAPTER_OK,
+    LIMIT_HIT,
+    LIMITER_FALLBACK,
+    VISIT,
+    EventLog,
+    ref_label,
+    volume_committer,
+)
 from app.idle import BUSY_MARKER, PAUSED_PAGE, PAUSED_PAGE_CSP, PAUSED_PATH, guard_script
 from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
@@ -324,6 +335,22 @@ def clean_own_key(key):
     return key
 
 
+def ref_of(request):
+    """The page's ?ref= tag as a log label (a known tag or "other"), or None. Gradio passes the
+    page URL's query string to every event."""
+    params = dict(getattr(request, "query_params", None) or {}) if request is not None else {}
+    return ref_label(params.get("ref"), KNOWN_REFS)
+
+
+def log_visit(request: gr.Request = None):
+    """Log that the page was opened, with its ?ref= tag. Never breaks the page."""
+    try:
+        visitor = None if REQUIRE_LOGIN else limits.visitor(client_address(request, TRUSTED_PROXY_HOPS))
+        events.write(VISIT, visitor, ref=ref_of(request))
+    except Exception as e:
+        logger.warning("Could not log a visit (%s)", type(e).__name__)
+
+
 def check_limits(request, byo=False):
     """Stop here if a daily limit is reached; otherwise return what to count the chapter against.
 
@@ -335,7 +362,7 @@ def check_limits(request, byo=False):
     guarded = byo_limits if byo else limits
     counter, visitor, reached = guarded.check(client_address(request, TRUSTED_PROXY_HOPS))
     if reached:
-        events.write(LIMIT_HIT, visitor, limit=reached, byo=byo)
+        events.write(LIMIT_HIT, visitor, limit=reached, byo=byo, ref=ref_of(request))
         raise StoryError(limit_message(reached, guarded.shared.per_visitor))
     return guarded, counter, visitor
 
@@ -344,11 +371,11 @@ def visitor_of(ticket):
     return ticket[2] if ticket else None
 
 
-def count_chapter(ticket, usage, byo=False):
+def count_chapter(ticket, usage, byo=False, ref=None):
     if ticket is not None:
         guarded, counter, visitor = ticket
         guarded.record(counter, visitor)
-    events.write(CHAPTER_OK, visitor_of(ticket), byo=byo, **usage)
+    events.write(CHAPTER_OK, visitor_of(ticket), byo=byo, ref=ref, **usage)
 
 
 def redact(text, secret):
@@ -429,13 +456,14 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
             raise StoryError("The model returned an empty chapter. Please try again.")
         TEXT_WAIT.record(time.monotonic() - started)
     except Exception as e:
-        events.write(CHAPTER_FAILED, visitor_of(visitor), model=usage.get("model"), byo=bool(api_key))
+        events.write(CHAPTER_FAILED, visitor_of(visitor), model=usage.get("model"), byo=bool(api_key),
+                     ref=ref_of(request))
         message = str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}"
         yield from notice(redact(message, api_key), original)
         return
 
     # Counted only once the text has arrived: failed or timed-out requests don't use up a visitor's day.
-    count_chapter(visitor, usage, byo=bool(api_key))
+    count_chapter(visitor, usage, byo=bool(api_key), ref=ref_of(request))
 
     illustrate = IMAGES_ENABLED and art_style != NO_ILLUSTRATIONS
     yield story_view(story, "illustrating" if illustrate else "thinking")
@@ -450,7 +478,7 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
         print(redact(f"[analysis failed] {e}", api_key))
         notes = {"scene": "", "scene_characters": []}
     if analysis_usage:
-        events.write(ANALYSIS, visitor_of(visitor), byo=bool(api_key), **analysis_usage)
+        events.write(ANALYSIS, visitor_of(visitor), byo=bool(api_key), ref=ref_of(request), **analysis_usage)
 
     if illustrate:
         scene = notes["scene"] or first_sentences(chapter["text"])
@@ -691,6 +719,7 @@ def create_app():
         narrate_btn.click(narrate_latest, inputs=story_state, outputs=audio_output)
         export_btn.click(export_story, inputs=story_state, outputs=download_output)
         clear_btn.click(reset_story, outputs=[*outputs, audio_output, download_output])
+        demo.load(log_visit)
 
     return demo
 

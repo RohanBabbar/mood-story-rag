@@ -1,6 +1,7 @@
 """The daily usage report built from the event log."""
 import json
 
+from scripts import usage_stats
 from scripts.usage_stats import MODEL_COLUMNS, daily_rows, format_table, model_name, model_rows, read_events
 
 
@@ -58,3 +59,23 @@ def test_a_model_counts_once_with_or_without_its_vendor_prefix(tmp_path):
     ]
     assert log.read_text() == raw  # the raw log is only read, never rewritten
     assert model_name(None) == "?"
+
+
+def test_visits_and_chapters_are_counted_per_ref_tag():
+    day = "2026-12-01T10:00:00+00:00"
+    events = [
+        {"ts": day, "event": "visit", "visitor": "a", "ref": "gallery"},
+        {"ts": day, "event": "visit", "visitor": "a", "ref": "gallery"},  # same visitor, page reloaded
+        {"ts": day, "event": "visit", "visitor": "b", "ref": "gallery"},
+        {"ts": day, "event": "chapter_ok", "visitor": "a", "ref": "gallery", "total_tokens": 9},
+        {"ts": day, "event": "visit", "visitor": "c", "ref": "other"},
+        {"ts": day, "event": "visit", "visitor": "d"},
+        {"ts": day, "event": "analysis", "visitor": "a", "ref": "gallery"},  # not a chapter
+    ]
+    assert usage_stats.ref_rows(events) == [
+        {"day": "2026-12-01", "ref": "-", "visits": 1, "visitors": 1, "chapters": 0},
+        {"day": "2026-12-01", "ref": "gallery", "visits": 3, "visitors": 2, "chapters": 1},
+        {"day": "2026-12-01", "ref": "other", "visits": 1, "visitors": 1, "chapters": 0},
+    ]
+    table = format_table(usage_stats.ref_rows(events), usage_stats.REF_COLUMNS)
+    assert table.splitlines()[0].split() == ["day", "ref", "visits", "visitors", "chapters"]

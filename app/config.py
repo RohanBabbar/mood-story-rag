@@ -83,6 +83,10 @@ BYO_CHAPTERS_PER_DAY = int(os.getenv("BYO_CHAPTERS_PER_DAY", "10"))
 # The longest a chapter's text may take in all, in seconds. Each gap between streamed pieces has its
 # own 60 s limit (app/llm.py), so a chapter stops at most about a minute after this. 0 turns it off.
 CHAPTER_DEADLINE_SECONDS = float(os.getenv("CHAPTER_DEADLINE_SECONDS", "300"))
+# The ?ref= tags the usage log keeps as they are (e.g. ?ref=gallery on the gallery's link). Any other
+# value is logged as "other", so a URL can't put free text (a name, an email) into the log.
+KNOWN_REFS = tuple(r.strip().lower() for r in os.getenv("KNOWN_REFS", "gallery,resume,linkedin,github").split(",")
+                   if r.strip())
 # Cap for everyone on one container while the shared limit store can't be reached. Never 0 by design.
 FALLBACK_CHAPTERS_PER_DAY = max(1, int(os.getenv("FALLBACK_CHAPTERS_PER_DAY", "10")))
 # Idle tabs keep the server awake (Gradio's heartbeat), so the page pauses itself after this many

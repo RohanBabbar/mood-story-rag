@@ -154,6 +154,14 @@ class GuardedLimits:
             visitor = self.fallback.visitor_key(address)
             return self.fallback, visitor, self.fallback.blocked(visitor)
 
+    def visitor(self, address):
+        """Just the visitor's daily hash (for logging a visit), with the same fallback as check()."""
+        try:
+            return self.shared.visitor_key(address)
+        except Exception as e:
+            self._use_fallback(e)
+            return self.fallback.visitor_key(address)
+
     def record(self, limits, visitor):
         try:
             limits.record(visitor)

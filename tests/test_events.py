@@ -137,7 +137,7 @@ def test_the_limiter_fallback_is_logged_once(log, fake_models, monkeypatch):
 
 
 def test_only_known_event_types_exist():
-    assert events.EVENT_TYPES == {"chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback", "analysis"}
+    assert events.EVENT_TYPES == {"chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback", "analysis", "visit"}
 
 
 def test_the_model_source_is_a_short_label_in_the_log():
@@ -181,3 +181,91 @@ def test_the_deadline_is_5_minutes_by_default():
     from app import config
 
     assert config.CHAPTER_DEADLINE_SECONDS == 300 and "5 minutes" in main.TOO_SLOW
+
+
+# === ?ref= tags ===
+
+KNOWN = ("gallery", "resume", "linkedin", "github")
+
+
+@pytest.mark.parametrize("value, label", [
+    ("gallery", "gallery"), ("  GitHub ", "github"), ("resume", "resume"),
+    ("newsletter", "other"),                # well-formed but not a known tag
+    ("jane.doe@example.com", "other"),      # never free text in the log
+    ("<script>", "other"), ("a" * 33, "other"), ("gallery-" + "x" * 30, "other"),
+    ("", None), ("   ", None), (None, None),
+])
+def test_a_ref_becomes_a_known_tag_or_other(value, label):
+    assert events.ref_label(value, KNOWN) == label
+
+
+def test_default_known_refs_are_valid_labels():
+    from app import config
+
+    assert set(KNOWN) <= set(config.KNOWN_REFS)
+    assert all(events.REF_PATTERN.fullmatch(r) for r in config.KNOWN_REFS)
+
+
+def request_from(ref):
+    params = {"ref": ref} if ref is not None else {}
+    return types.SimpleNamespace(headers={}, client=types.SimpleNamespace(host=ADDRESS), query_params=params)
+
+
+def write_from(ref):
+    updates = list(main.write_chapter("A door in the sea", "Fantasy", "Eerie", "Watercolor", main.new_story(), None,
+                                      True, "Short", main.FINE_TUNED, request=request_from(ref)))
+    return updates[-1][0]
+
+
+def test_chapter_events_carry_the_pages_ref(log, fake_models, monkeypatch):
+    monkeypatch.setattr(main, "KNOWN_REFS", KNOWN)
+    write_from("gallery")
+    write_from("gallery")  # over the 1-chapter limit
+    ok, analysis, hit = lines(log)
+    assert ok["ref"] == analysis["ref"] == hit["ref"] == "gallery"
+
+
+def test_an_unknown_ref_is_logged_as_other_and_no_ref_as_nothing(log, fake_models, monkeypatch):
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 0, 0),
+                                                           main.DailyLimits(main.MemoryStore(), 0, 10)))
+    write_from("jane.doe@example.com")
+    write_from(None)
+    first_ok, _, second_ok, _ = lines(log)
+    assert first_ok["ref"] == "other" and "jane" not in log.path.read_text()
+    assert "ref" not in second_ok
+
+
+def test_a_failed_chapter_carries_the_ref_too(log, fake_models, monkeypatch):
+    def failing_stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
+        raise StoryError("Model request timed out")
+        yield
+
+    monkeypatch.setattr(main, "stream_story", failing_stream)
+    write_from("linkedin")
+    (failed,) = lines(log)
+    assert failed["event"] == CHAPTER_FAILED and failed["ref"] == "linkedin"
+
+
+def test_opening_the_page_logs_a_visit_with_its_ref(log):
+    main.log_visit(request_from("resume"))
+    main.log_visit(request_from(None))
+    tagged, plain = lines(log)
+    assert tagged["event"] == "visit" and tagged["ref"] == "resume" and len(tagged["visitor"]) == 32
+    assert "ref" not in plain and ADDRESS not in log.path.read_text()
+
+
+def test_a_visit_that_cannot_be_logged_never_breaks_the_page(log, monkeypatch, caplog):
+    class Broken:
+        def visitor(self, address):
+            raise RuntimeError(ADDRESS)
+
+    monkeypatch.setattr(main, "limits", Broken())
+    with caplog.at_level(logging.WARNING):
+        main.log_visit(request_from("gallery"))  # no exception
+    assert "Could not log a visit (RuntimeError)" in caplog.text and ADDRESS not in caplog.text
+
+
+def test_the_app_logs_a_visit_when_the_page_loads():
+    demo = main.create_app()
+    loads = [d for d in demo.config["dependencies"] if any(t[1] == "load" for t in d["targets"])]
+    assert any(demo.fns[d["id"]].fn is main.log_visit for d in loads)

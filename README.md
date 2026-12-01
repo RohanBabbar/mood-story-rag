@@ -166,6 +166,7 @@ modal deploy deploy/modal_app.py              # prints the public URL
 | `IDLE_PAUSE_MINUTES` / `HIDDEN_PAUSE_MINUTES` | `10` / `10` | Pause an idle or hidden tab so it stops keeping the server awake (`0` = off) |
 | `BYO_CHAPTERS_PER_DAY` | `10` | Chapters per day for a visitor using their own Groq key (no global cap) |
 | `CHAPTER_DEADLINE_SECONDS` | `300` | Stop a chapter whose text takes longer than this in all; not counted against limits (`0` = off) |
+| `KNOWN_REFS` | `gallery,resume,linkedin,github` | `?ref=` tags logged as they are; any other value is logged as `other` |
 | `FALLBACK_CHAPTERS_PER_DAY` | `10` | Cap for everyone on one container while the limit store is unreachable |
 | `TRUSTED_PROXY_HOPS` | `0` | Proxies you control in front of the app; see `app/limits.py` |
 | `GALLERY_URL` | GitHub Pages URL | Where the "limit reached" message points |

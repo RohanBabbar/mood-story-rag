@@ -6,6 +6,7 @@ a broken log must not break a chapter.
 """
 import json
 import logging
+import re
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -15,13 +16,27 @@ logger = logging.getLogger(__name__)
 
 CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK = "chapter_ok", "chapter_failed", "limit_hit", "limiter_fallback"
 ANALYSIS = "analysis"  # the JSON analysis after a chapter, on its own model with its own rate limit
-EVENT_TYPES = {CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK, ANALYSIS}
+VISIT = "visit"  # the app page was opened (with its ?ref= tag, if any)
+EVENT_TYPES = {CHAPTER_OK, CHAPTER_FAILED, LIMIT_HIT, LIMITER_FALLBACK, ANALYSIS, VISIT}
 # Every field a line may have, with its type. Strings are short labels, never free text.
 # "model_source" is "response" (the ID the provider returned) or "requested" (the ID we asked for).
 FIELDS = {"ts": str, "visitor": str, "event": str, "limit": str, "model": str, "model_source": str,
+          "ref": str,  # where the visitor came from: a known ?ref= tag or "other" (see ref_label)
           "prompt_tokens": int, "completion_tokens": int, "total_tokens": int,
           "byo": bool}  # the visitor used their own Groq key (never the key itself)
 MAX_LABEL = 80  # longer than any model id or hash; anything longer is not a label
+
+
+REF_PATTERN = re.compile(r"[a-z0-9-]{1,32}")
+
+
+def ref_label(value, known):
+    """A ?ref= value as a short label: one of the `known` tags, "other" for anything else, or None
+    when there is none. Only letters, digits and hyphens, at most 32 characters, ever reach the log."""
+    if value is None or not str(value).strip():
+        return None
+    label = str(value).strip().lower()
+    return label if REF_PATTERN.fullmatch(label) and label in known else "other"
 
 
 def volume_committer(name):
