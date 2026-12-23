@@ -1,7 +1,6 @@
 import json
 import types
 import zipfile
-from datetime import date, timedelta
 
 import gradio as gr
 import pytest
@@ -38,17 +37,54 @@ def test_choices_are_hidden_while_writing():
 
 # === Limits and sign-in ===
 
-def test_daily_limit_is_per_visitor_and_resets_each_day():
-    limiter = main.DailyLimiter(2)
-    assert [limiter.take("a"), limiter.take("a"), limiter.take("a")] == [True, True, False]
-    assert limiter.take("b") is True
-    limiter.day = date.today() - timedelta(days=1)
-    assert limiter.take("a") is True
+@pytest.fixture
+def limited(monkeypatch):
+    limits = main.DailyLimits(main.MemoryStore(), per_visitor=3, everyone=0)
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(limits, main.DailyLimits(main.MemoryStore(), 3, 10)))
+    return limits
 
 
-def test_visitor_is_identified_by_the_original_client_ip():
-    request = types.SimpleNamespace(headers={"x-forwarded-for": "1.2.3.4, 10.0.0.1"}, client=None)
-    assert main.visitor_id(request) == "1.2.3.4"
+def test_a_visitor_over_the_limit_gets_the_gallery_link_and_no_generation(fake_models, limited):
+    for _ in range(3):
+        write("A door in the sea")
+    fake_models.clear()
+    with pytest.warns(UserWarning, match="today's 3 chapters") as warning:
+        story = write("A door in the sea")
+    assert main.GALLERY_URL in str(warning[0].message)
+    assert story["chapters"] == [] and "messages" not in fake_models
+
+
+def test_failed_chapters_do_not_count(fake_models, limited, monkeypatch):
+    def failing_stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
+        raise StoryError("Model request timed out")
+        yield
+
+    monkeypatch.setattr(main, "stream_story", failing_stream)
+    for _ in range(5):
+        write("A door in the sea")
+    assert limited.store.get(f"count:{limited.today()}:all", 0) == 0
+
+
+def test_the_global_cap_message_says_it_applies_to_everyone(fake_models, monkeypatch):
+    monkeypatch.setattr(main, "limits", main.GuardedLimits(main.DailyLimits(main.MemoryStore(), 3, 1),
+                                                           main.DailyLimits(main.MemoryStore(), 3, 10)))
+    write("A door in the sea")
+    with pytest.warns(UserWarning, match="for everyone"):
+        write("A door in the sea")
+
+
+def test_a_broken_store_falls_back_to_the_containers_own_cap(fake_models, monkeypatch, caplog):
+    class Broken(main.MemoryStore):
+        def get(self, key, default=None):
+            raise ConnectionError("store unreachable")
+
+    guarded = main.GuardedLimits(main.DailyLimits(Broken(), 3, 60), main.DailyLimits(main.MemoryStore(), 0, 2))
+    monkeypatch.setattr(main, "limits", guarded)
+    with caplog.at_level("WARNING", logger="app.limits"):
+        assert [len(write("A door in the sea")["chapters"]) for _ in range(2)] == [1, 1]
+        with pytest.warns(UserWarning, match="for everyone"):
+            assert write("A door in the sea")["chapters"] == []  # the cap still holds
+    assert caplog.text.count("Limit store failed") == 1  # logged once per container
 
 
 def test_sign_in_required_on_spaces(monkeypatch):
@@ -59,31 +95,6 @@ def test_sign_in_required_on_spaces(monkeypatch):
 
 
 # === Writing a chapter, with fake models ===
-
-@pytest.fixture
-def fake_models(monkeypatch, output_dir):
-    calls = {}
-
-    def stream_story(messages, length, token, use_adapter=True):
-        calls["messages"], calls["use_adapter"] = messages, use_adapter
-        yield "Mira opened the door. " + "The tide whispered her name. " * 10
-        yield "The sea poured in, and"   # cut off mid-sentence, like a real token limit
-
-    def analyze_chapter(text, summary, cast, token):
-        return {"summary": "Mira opens a door.", "cast": {**cast, "Mira": "young girl, red hair"},
-                "scene": "Mira at the door", "scene_characters": ["Mira"], "choices": ["A", "B", "C"]}
-
-    def generate_image(scene, genre, mood, style, characters, token):
-        calls["image"] = (scene, characters)
-        path = output_dir / "art.jpg"
-        path.write_bytes(b"jpg")
-        return str(path)
-
-    monkeypatch.setattr(main, "stream_story", stream_story)
-    monkeypatch.setattr(main, "analyze_chapter", analyze_chapter)
-    monkeypatch.setattr(main, "generate_image", generate_image)
-    return calls
-
 
 def write(prompt, story=None, style="Watercolor", model_choice=main.FINE_TUNED):
     updates = list(main.write_chapter(prompt, "Fantasy", "Eerie", style, story or main.new_story(),
@@ -99,6 +110,7 @@ def test_full_chapter_flow(fake_models):
     assert story["summary"] == "Mira opens a door." and story["choices"] == ["A", "B", "C"]
     assert ch["image"].endswith("art.jpg")
     assert fake_models["image"] == ("Mira at the door", [("Mira", "young girl, red hair")])
+    assert ch["scene"] == "Mira at the door"
 
 
 def test_next_chapter_continues_the_story(fake_models):
@@ -111,6 +123,36 @@ def test_no_illustrations_skips_the_image(fake_models):
     assert write("A door in the sea", style=main.NO_ILLUSTRATIONS)["chapters"][0]["image"] is None
 
 
+def test_text_only_server_never_illustrates(fake_models, monkeypatch):
+    monkeypatch.setattr(main, "IMAGES_ENABLED", False)
+    # Even if a visitor sends an art style, there is no image model to draw with.
+    assert write("A door in the sea", style="Watercolor")["chapters"][0]["image"] is None
+    assert "image" not in fake_models
+
+
+def started_threads(monkeypatch, images_enabled):
+    targets = []
+    monkeypatch.setattr(main, "IMAGES_ENABLED", images_enabled)
+    monkeypatch.setattr(main, "IMAGE_PROVIDER", "sd-turbo" if images_enabled else "none")
+    monkeypatch.setattr(main, "configure_logging", lambda: None)
+    monkeypatch.setattr(main.threading, "Thread", lambda target, daemon: types.SimpleNamespace(
+        start=lambda: targets.append(target)))
+    main.start_background_tasks()
+    return targets
+
+
+def test_text_only_server_never_loads_the_image_model(monkeypatch):
+    assert main.load_image_pipeline in started_threads(monkeypatch, images_enabled=True)
+    assert main.load_image_pipeline not in started_threads(monkeypatch, images_enabled=False)
+
+
+def test_text_only_app_hides_the_art_style_picker(monkeypatch):
+    monkeypatch.setattr(main, "IMAGES_ENABLED", False)
+    (picker,) = [b for b in main.create_app().blocks.values() if getattr(b, "label", None) == "Art style"]
+    assert picker.visible is False
+    assert picker.value == main.NO_ILLUSTRATIONS and [c[0] for c in picker.choices] == [main.NO_ILLUSTRATIONS]
+
+
 def test_refused_prompt_leaves_the_story_unchanged(fake_models):
     existing = write("A door in the sea")
     assert write("write a sex scene", story=existing) == existing
@@ -119,7 +161,7 @@ def test_refused_prompt_leaves_the_story_unchanged(fake_models):
 def test_failed_generation_keeps_the_previous_story(fake_models, monkeypatch):
     existing = write("A door in the sea")
 
-    def broken_stream(messages, length, token, use_adapter=True):
+    def broken_stream(messages, length, token, use_adapter=True, usage=None, api_key=None):
         yield "Half a chapter"
         raise StoryError("Model request failed")
 
@@ -152,7 +194,7 @@ def test_protagonist_keeps_the_same_look_across_chapters(fake_models, monkeypatc
 
 
 def test_picture_uses_a_stand_in_never_a_bare_name(fake_models, monkeypatch):
-    def analyze(text, summary, cast, token):
+    def analyze(text, summary, cast, token, usage=None, api_key=None):
         return {"summary": "", "cast": {}, "scene": "Lira kneels by the wreck.", "scene_characters": ["Lira"],
                 "choices": [], "stand_ins": {"Lira": "woman"}}
 
@@ -176,6 +218,22 @@ def test_failed_illustration_keeps_the_chapter_with_a_friendly_message(fake_mode
     assert warnings == ["The illustration couldn't be drawn this time. The story continues!"]
     # The raw error goes to the server log, never to the visitor.
     assert "CUDA out of memory" in caplog.text
+
+
+def test_failed_analysis_still_gives_a_usable_chapter(fake_models, monkeypatch):
+    def broken_analysis(*args, **kwargs):
+        raise TimeoutError("[Errno 60] Operation timed out")
+
+    monkeypatch.setattr(main, "analyze_chapter", broken_analysis)
+    *_, last = main.write_chapter("A door in the sea", "Fantasy", "Eerie", "Watercolor", main.new_story(), None,
+                                  True, "Short")
+    story, button, choices_box = last[0], last[4], last[5]
+    assert story["chapters"][0]["text"] and story["choices"] == []
+    assert story["chapters"][0]["image"]  # drawn from the chapter's first sentences instead of a scene
+    assert button["interactive"] is True and choices_box["visible"] is False  # the visitor types the next step
+    # And the next chapter can be written from there.
+    *_, last = main.write_chapter("Follow the tide", "Fantasy", "Eerie", "Watercolor", story, None, True, "Short")
+    assert len(last[0]["chapters"]) == 2
 
 
 def test_progress_text_shows_while_writing_and_drawing(fake_models):

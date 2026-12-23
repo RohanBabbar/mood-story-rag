@@ -1,0 +1,70 @@
+{
+  "title": "A lantern that crossed the sea",
+  "premise": "On the Night of Lanterns, a Veyran lantern drifts all the way to Qasr-Amun during the Feast of Mirrors, still carrying its wish written in honey.",
+  "genre": "Drama",
+  "mood": "Bittersweet",
+  "lore": [
+    "qasr-amun.md",
+    "veyra.md"
+  ],
+  "generated": "2026-11-30",
+  "models": {
+    "story": "gpt-oss-120b + gpt-oss-20b",
+    "analysis": "gpt-oss-20b + qwen3.8-27b",
+    "pictures": "sd-turbo"
+  },
+  "pre_generated": true,
+  "usage_log": [
+    {
+      "chapter": 1,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1407,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1293,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 2,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 2062,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1639,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 3,
+      "story_model": "gpt-oss-20b",
+      "story_tokens": 2519,
+      "analysis_model": "qwen3.8-27b",
+      "analysis_tokens": 1503,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    }
+  ],
+  "model_source": "requested",
+  "chapters": [
+    {
+      "direction": "",
+      "text": "Mara stood on the wooden balcony of her family's home in Veyra, the night air crisp with the scent of pine and honey. Below, the Seld glimmered like a river of glass, each lantern a trembling star of paper and wax. She pressed a strip of honey‑sweet parchment to the inside of her lantern, whispering, “May the sea bring back my brother.” The wind caught the flame, and the lantern rose, joining the procession that drifted toward the winter sea.\n\nAcross the Ashen Sea, in Qasr-Amun, the Great Glass was being turned, its golden sand spilling into the city’s central courtyard. The Feast of Mirrors had begun; rooftops glittered with polished glass, reflecting the sun’s lingering heat even at midnight. Selma, one of the twins who ran the Ember market, watched the mirrored blaze from her stall, her eyes catching a faint glow on the horizon.\n\nA lone lantern bobbed among the dunes, its paper trembling against the cold wind. “It’s from Veyra,” Selma said to Omar, who nodded without speaking. He lifted a glass bead, held it to a lantern‑light, and saw the faint imprint of honey swirling like a sunlit river. The bead pulsed, a memory of a distant wish.\n\nThe lantern slipped into the courtyard, landing beside a mirror that reflected the sky. A child named Karim reached for it, his fingers brushing the honeyed parchment. “What does it say?” he asked, eyes wide.\n\nMara’s voice, carried on the wind, seemed to answer. “I will find my brother,” she whispered, the words traveling across the sea, lingering in the mirrored light.\n\nA messenger from the city’s council arrived, his cloak rustling. “The treaty requires us to send a song in return,” he announced, his tone heavy with the weight of centuries. He turned to the lantern, then to the bead in his hand, and began to hum the low, mournful tune of the sand eels, a sound that only the desert ever welcomed.\n\nThe mirror flickered, catching the lantern’s flame just as the first note rose, and the night seemed to hold its breath, waiting for the next step.",
+      "image": "chapter_1.webp",
+      "alt": "Illustration: Mara releases a lantern onto the balcony, its flame rising as Selma watches from the courtyard, Omar holds a glass bead, and Karim reaches for the lantern."
+    },
+    {
+      "direction": "Mara seeks guidance from the sea spirits",
+      "text": "Mara pressed her palm to the cool stone of the balcony rail, feeling the pulse of the sea below like a hidden drum. The lantern’s glow had dimmed, but a faint ripple of silver mist rose from the water’s edge, coiling around the pier where old fishermen once untied their nets. “Spirits of the tide,” she whispered, “show me the path to my brother.”\n\nA soft sigh brushed the air, and the mist thickened into a translucent figure with eyes of sea‑foam. It bent forward, its voice a tide‑washed murmur: “The tide remembers every footstep. Follow the emberfox to the Burning Waste; there a bridge of glass awaits, forged in the night of the last treaty.” The figure dissolved, leaving only the scent of brine and a single wet stone on the balcony.\n\nMara turned, breath caught in her throat as the messenger’s cloak fluttered again. “You heard them?” he asked, his scar on the cheek catching the lantern light. “The council forbade seeking the spirits without the treaty song. They will think you betray us.”\n\n“I have no choice,” Mara answered, her scar on the wrist throbbing with a familiar ache. “My brother’s name is spoken in the wind; the sea will not stay silent.”\n\nSelma, still at the market, felt a chill run down her spine as the emberfox’s amber tail flickered past her stall, its fur emitting a soft heat that made the silk of her blouse hum. She grabbed Omar’s arm. “The spirits are moving. The desert knows our grief.”\n\nOmar’s beard bristled. “If the bridge of glass is real, we must cross before the Seven Lamps dim. The treaty song will not protect us if we are already beyond its reach.” He lifted a small copper flute, its mouthpiece etched with sand‑eels, and began a low trill that mimicked the desert’s lullaby.\n\nKarim, eyes wide with wonder, tugged at his mother’s sleeve. “Will we see the bridge?” he asked.\n\n“The bridge appears only when the moon kisses the glass,” Selma replied, her green eyes reflecting the distant lanterns. “And when a heart beats with a wish louder than any treaty.”\n\nThe sea mist swirled again, forming a narrow pathway of shimmering water that stretched toward the Burning Waste, its edges glittering like broken shards of a forgotten mirror. Mara stepped onto it, feeling the coolness rise to her calves, and heard the emberfox’s soft bark echo from the dunes ahead. The night held its breath, waiting for the first footfall on the glass bridge that would bind two worlds.",
+      "image": "chapter_2.webp",
+      "alt": "Illustration: Mara presses her palm to the balcony rail as a misty figure appears, while the messenger watches nearby."
+    },
+    {
+      "direction": "Mara departs toward the Burning Waste",
+      "text": "The mist thinned as Mara stepped onto the glass path, its surface slick with dew. She felt the emberfox’s warm breath against her back, a silent guide through the dunes. Behind her, the city’s lights dimmed to a distant hum, the Feast of Mirrors fading into memory.\n\nHalfway across the Burning Waste, the sand shifted, and a sudden roar split the air. A sand eel, enormous and shimmering, burst from the dunes, its body a living prism. “You’re not alone,” it hissed, the sound like wind through glass. The eel’s eyes glowed green, mirroring Selma’s. It hovered, its body folding into a spiral, and then—without warning—disappeared, leaving a ripple of heat that scorched the sand.\n\nMara’s hand tightened on the lantern, the flame flickering. The ground trembled; a new bridge of glass emerged, not from the night of the treaty but from the current heat of the dunes. It arched high, a fragile archway of molten stone that glittered with the reflected sun. Yet it was unstable, trembling with every breath of wind.\n\n“Wait!” Omar’s voice crackled through the desert wind, carried on the wind’s breath. He stood at the edge of the bridge, his gray beard blowing, and raised a hand. “The bridge is a lie, a trap of heat and glass.” He pointed toward a narrow fissure in the dunes, where a shadowed cave lay concealed by the rising sand.\n\nSelma’s green eyes narrowed. “If we trust the emberfox, we must cross. The bridge will collapse at dawn.” She whispered to Omar, “But the trap is a test of our resolve.”\n\nKarim, clutching a small cotton shirt, stared at the fissure. “What if we go inside?” he asked, his voice trembling.\n\nMara turned to him, her scar on the wrist throbbing. “The cave holds the memory vessels. Perhaps they hold the key to my brother.” She glanced at the new bridge, its surface quivering. The decision hung in the sand: cross the fragile glass or enter the darkness of the dune’s heart. The desert waited, its heat a silent verdict.",
+      "image": "chapter_3.webp",
+      "alt": "Illustration: Mara stands on a wet glass path in the dunes while an orange fox breathes warm air against her back."
+    }
+  ]
+}

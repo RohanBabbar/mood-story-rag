@@ -1,0 +1,93 @@
+{
+  "weight_update_share": 5.9683751730885566e-05,
+  "rows": [
+    {
+      "premise": "A lighthouse keeper finds a door at the bottom of the sea that wasn't there yesterday.",
+      "seed": 1000,
+      "base_repeats": true,
+      "adapter_identical": true,
+      "other_seed_differs": true,
+      "max_logit_change": 0.01953125,
+      "logit_range": 27.0625,
+      "base": "As Kaida descended into the damp, darkening crevice beneath the lighthouse, her headlamp casting eerie shadows on the stone walls, she couldn't shake the feeling that something had shifted overnight. The tide had come in low, revealing more of the rocky shore than she remembered, but it was the water itself that caught her attention - a ripple in its surface, like the faintest tremor. She leaned forward, peering out into the waves, and saw it then: a door.\n\nIts frame seemed to grow organically from the stone around it, as if the rock itself had been",
+      "with_adapter": "As Kaida descended into the damp, darkening crevice beneath the lighthouse, her headlamp casting eerie shadows on the stone walls, she couldn't shake the feeling that something had shifted overnight. The tide had come in low, revealing more of the rocky shore than she remembered, but it was the water itself that caught her attention - a ripple in its surface, like the faintest tremor. She leaned forward, peering out into the waves, and saw it then: a door.\n\nIts frame seemed to grow organically from the stone around it, as if the rock itself had been"
+    },
+    {
+      "premise": "The last botanist on a generation ship discovers the plants have started to whisper.",
+      "seed": 1001,
+      "base_repeats": true,
+      "adapter_identical": true,
+      "other_seed_differs": true,
+      "max_logit_change": 0.015625,
+      "logit_range": 27.109375,
+      "base": "Dr. Elara Vex stared down at the rows of glass tubes containing the ship's limited botanical collection, her eyes scanning the verdant leaves and delicate blooms with a mix of awe and trepidation. The weight of her responsibility hung heavy on her shoulders - she was the last botanist left on the Aurora, a generation ship that had set out centuries ago to establish a new home for humanity.\n\nThe silence was oppressive, punctuated only by the gentle hiss of life support systems and the soft hum of the ship's engines. It was as if the very atmosphere itself was watching her,",
+      "with_adapter": "Dr. Elara Vex stared down at the rows of glass tubes containing the ship's limited botanical collection, her eyes scanning the verdant leaves and delicate blooms with a mix of awe and trepidation. The weight of her responsibility hung heavy on her shoulders - she was the last botanist left on the Aurora, a generation ship that had set out centuries ago to establish a new home for humanity.\n\nThe silence was oppressive, punctuated only by the gentle hiss of life support systems and the soft hum of the ship's engines. It was as if the very atmosphere itself was watching her,"
+    },
+    {
+      "premise": "A retired detective's cat keeps bringing home clues to a murder nobody has reported.",
+      "seed": 1002,
+      "base_repeats": true,
+      "adapter_identical": true,
+      "other_seed_differs": true,
+      "max_logit_change": 0.017578125,
+      "logit_range": 26.25,
+      "base": "As she sipped her morning tea, Emily Windsor gazed around her cozy living room, where the sunlight streaming through the window highlighted the faint scent of old books. Her eyes lingered on the newest addition to the growing collection of objects gathered on the coffee table - a dusty envelope with her name scribbled in pencil. This was no ordinary letter; it had been brought to her by Whiskers, her curious cat.\n\nA quiet knock at the door interrupted Emily's fascination with the mysterious package. It was Mrs. Jenkins from next door, delivering a batch of freshly baked scones.",
+      "with_adapter": "As she sipped her morning tea, Emily Windsor gazed around her cozy living room, where the sunlight streaming through the window highlighted the faint scent of old books. Her eyes lingered on the newest addition to the growing collection of objects gathered on the coffee table - a dusty envelope with her name scribbled in pencil. This was no ordinary letter; it had been brought to her by Whiskers, her curious cat.\n\nA quiet knock at the door interrupted Emily's fascination with the mysterious package. It was Mrs. Jenkins from next door, delivering a batch of freshly baked scones."
+    },
+    {
+      "premise": "Two rival bakers are snowed in together the night before the village festival.",
+      "seed": 1003,
+      "base_repeats": true,
+      "adapter_identical": false,
+      "other_seed_differs": true,
+      "max_logit_change": 0.015625,
+      "logit_range": 28.140625,
+      "base": "Emmeline Wells gazed out the frosty windowpane, her eyes tracing the delicate patterns etched by the wind-driven snowflakes. As she stood there, lost in thought, the crunch of footsteps behind her made her turn to face her adversary, Helena Patel. A fierce rivalry had brewed between them since their days at culinary school, fueled by creative differences and a healthy dose of competition.\n\nThe sound of Helena's boots hitting the stone floor echoed through the small cottage, where they'd both been forced to seek refuge during the sudden blizzard. \"Frostbite?\" Emmeline asked,",
+      "with_adapter": "Emmeline Wells gazed out the frosty windowpane, her eyes tracing the delicate patterns etched by the wind-driven snowflakes. As she stood there, lost in thought, the crunch of footsteps behind her made her turn to face her adversary, Helena Patel. A fierce rivalry had brewed between them since their arrival in Willowdale Village five years prior, each determined to claim the coveted Golden Whisk award.\n\nHelena's usually immaculate apron was now streaked with flour and snow, a testament to the hasty preparations for the next day's festival. \"Looks like we're"
+    },
+    {
+      "premise": "A girl and her cat run a tiny bakery on an island that floats above the clouds.",
+      "seed": 1004,
+      "base_repeats": true,
+      "adapter_identical": true,
+      "other_seed_differs": true,
+      "max_logit_change": 0.0166015625,
+      "logit_range": 30.03125,
+      "base": "Lysander Puffnose wiped flour from her forehead, surveying the assortment of rainbow-hued pastries that lined the wooden shelves of her bakery. Her cat, Zephyr, sauntered over, tail twitching with excitement, and batted at a stray sugar crystal on the floor.\n\n\"Time to get to work, kitty,\" Lysander said with a chuckle, sliding onto the stool behind the counter. She donned her apron, its delicate white lace fluttering around her like wings. As she began mixing a batch of cloud-kissed cream, the",
+      "with_adapter": "Lysander Puffnose wiped flour from her forehead, surveying the assortment of rainbow-hued pastries that lined the wooden shelves of her bakery. Her cat, Zephyr, sauntered over, tail twitching with excitement, and batted at a stray sugar crystal on the floor.\n\n\"Time to get to work, kitty,\" Lysander said with a chuckle, sliding onto the stool behind the counter. She donned her apron, its delicate white lace fluttering around her like wings. As she began mixing a batch of cloud-kissed cream, the"
+    },
+    {
+      "premise": "Every night at 3:14 a.m., the radio in the abandoned station plays tomorrow's news.",
+      "seed": 1005,
+      "base_repeats": true,
+      "adapter_identical": false,
+      "other_seed_differs": true,
+      "max_logit_change": 0.0234375,
+      "logit_range": 25.65625,
+      "base": "Emilia huddled deeper into her jacket, the flickering fluorescent lights above casting eerie shadows on the walls. She had always been drawn to the abandoned broadcasting station, with its crumbling concrete and overgrown fields beyond the rusty gates. Tonight was different, however - tonight she had finally gathered enough courage to sneak inside.\n\nAs she slipped through the broken front door, Emilia called out softly into the darkness. \"Hello? Is anyone here?\" There was no response, but she knew she wasn't alone. Every night at 3:14 a.m., the radio in the abandoned station played tomorrow's",
+      "with_adapter": "Emilia huddled deeper into her jacket, the flickering fluorescent lights above casting eerie shadows on the walls of the abandoned broadcasting studio. She had always been drawn to this place, where the eerie silence was broken only by the soft hum of old equipment and the occasional creak of rusty pipes.\n\nAs she fiddled with the keys of the ancient radio console, the dial spun mechanically until it landed on a static-filled frequency. The air seemed to vibrate with tension as Emilia flipped the switch, the volume growing louder by the second. Suddenly, a voice interrupted the hiss, smooth and reassuring despite"
+    },
+    {
+      "premise": "A disgraced cartographer is hired to map a city that rearranges itself every sunrise.",
+      "seed": 1006,
+      "base_repeats": true,
+      "adapter_identical": true,
+      "other_seed_differs": true,
+      "max_logit_change": 0.01953125,
+      "logit_range": 27.046875,
+      "base": "Amidst the cramped alleys of Luna's Haven, the city's sole remaining cartographer, Elara Vex, huddled over her weathered, leather-bound map cases, a mixture of desperation and curiosity driving her actions. It had been five years since her once-renowned charts were discredited by a catastrophic mistake, leaving her reputation tarnished and her business dwindling.\n\nAs she prepared for another day, a hooded figure approached her shop, its presence both imposing and mysterious. \"Elara Vex,\" the stranger said in a low, gravelly voice. \"I've heard",
+      "with_adapter": "Amidst the cramped alleys of Luna's Haven, the city's sole remaining cartographer, Elara Vex, huddled over her weathered, leather-bound map cases, a mixture of desperation and curiosity driving her actions. It had been five years since her once-renowned charts were discredited by a catastrophic mistake, leaving her reputation tarnished and her business dwindling.\n\nAs she prepared for another day, a hooded figure approached her shop, its presence both imposing and mysterious. \"Elara Vex,\" the stranger said in a low, gravelly voice. \"I've heard"
+    },
+    {
+      "premise": "An old robot who repairs umbrellas falls in love with the rain.",
+      "seed": 1007,
+      "base_repeats": true,
+      "adapter_identical": true,
+      "other_seed_differs": true,
+      "max_logit_change": 0.0234375,
+      "logit_range": 25.78125,
+      "base": "Kael, a hulking robot with copper limbs and glowing blue optics, had spent his entire existence within the walls of the quaint Umbrella Shop. For decades, he meticulously maintained the water-repellent canopies, ensuring they were ready to shield the inhabitants of Elyria City from the torrential downpours that seemed to come without warning. As the rainy season loomed closer, Kael's systems hummed with anticipation.\n\nAmidst the whirring tools and damp canvas, two peculiar regulars frequented the shop. Lysander, a burly inventor with wild",
+      "with_adapter": "Kael, a hulking robot with copper limbs and glowing blue optics, had spent his entire existence within the walls of the quaint Umbrella Shop. For decades, he meticulously maintained the water-repellent canopies, ensuring they were ready to shield the inhabitants of Elyria City from the torrential downpours that seemed to come without warning. As the rainy season loomed closer, Kael's systems hummed with anticipation.\n\nAmidst the whirring tools and damp canvas, two peculiar regulars frequented the shop. Lysander, a burly inventor with wild"
+    }
+  ]
+}

@@ -76,16 +76,18 @@ def build_messages(prompt, genre, mood, lore_context="", previous_chapters=(), l
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-def stream_story(messages, length="Medium", token=None, use_adapter=True):
+def stream_story(messages, length="Medium", token=None, use_adapter=True, usage=None, api_key=None):
     """Yield the story text incrementally as it is generated.
 
-    `use_adapter` picks the fine-tuned LoRA (local backend only) or the plain base model.
+    `use_adapter` picks the LoRA adapter (local backend only) or the plain base model. If `usage` is
+    a dict, it is filled with the model that answered and, where the provider reports them, token counts.
     """
     # Generous budget (~1.3 tokens per word, plus slack): models overshoot the target length, and
     # anything that still runs over is trimmed to the last full sentence by trim_to_last_sentence.
     max_tokens = int(LENGTHS.get(length, LENGTHS["Medium"]) * 2) + 120
     # A mild repetition penalty stops small local models looping on the same phrases.
-    yield from stream_chat(messages, max_tokens, token=token, repetition_penalty=1.1, use_adapter=use_adapter)
+    yield from stream_chat(messages, max_tokens, token=token, repetition_penalty=1.1, use_adapter=use_adapter,
+                           usage=usage, api_key=api_key)
 
 
 # A sentence ends with . ! ? or …, optionally followed by closing quotes or brackets.
@@ -106,9 +108,10 @@ def trim_to_last_sentence(text):
 
 
 def stream_chat(messages, max_tokens, temperature=0.85, token=None, repetition_penalty=1.0, use_adapter=False,
-                model=None, timeout=None, fallback=True):
+                model=None, timeout=None, fallback=True, usage=None, api_key=None):
     """`token` is the signed-in visitor's HF token; None falls back to the server's HF_TOKEN. It is
-    ignored on Groq, which always uses the server's GROQ_API_KEY. `model` overrides TEXT_MODEL for
+    ignored on Groq, which uses `api_key` (a visitor's own Groq key, for this request only) or else
+    the server's GROQ_API_KEY. `model` overrides TEXT_MODEL for
     hosted backends; `timeout` (seconds per request) and `fallback=False` (no backup models) keep
     optional calls short.
 
@@ -117,9 +120,12 @@ def stream_chat(messages, max_tokens, temperature=0.85, token=None, repetition_p
     because it was trained to write stories, not JSON.
     """
     if BACKEND == "local":
+        if usage is not None:
+            usage.update(model=TEXT_MODEL.split("/")[-1], model_source="requested")
         yield from _stream_local(messages, max_tokens, temperature, repetition_penalty, use_adapter)
     else:
-        yield from _stream_api(messages, max_tokens, temperature, token, model or TEXT_MODEL, timeout, fallback)
+        yield from _stream_api(messages, max_tokens, temperature, token, model or TEXT_MODEL, timeout, fallback,
+                               usage, api_key)
 
 
 # Shared by both prompts below, which are filled in with str.format (hence the doubled braces).
@@ -173,10 +179,55 @@ EDITOR = {"role": "system", "content": "You are a meticulous story editor. You r
 # The follow-up that fills in missing looks must never hold up a chapter for long.
 DESCRIBE_TIMEOUT_SECONDS = 10
 
+# Story and analysis calls: how long to wait to connect, and for each next piece of a streamed reply.
+# The read limit is the gap between pieces, not the whole reply, so a long but steady chapter is
+# never cut off; it only turns a dead connection into a quick, retryable error instead of a hang.
+CONNECT_TIMEOUT_SECONDS = 10
+STREAM_GAP_TIMEOUT_SECONDS = 60
+STALLED = "The model stopped responding. Please try again."
 
-def _ask_json(prompt, max_tokens, token=None, **options):
-    reply = "".join(stream_chat([EDITOR, {"role": "user", "content": prompt}], max_tokens=max_tokens,
-                                temperature=0.4, token=token, model=ANALYSIS_MODEL, **options))
+
+def request_timeout(timeout=None):
+    """A caller's own limit (seconds, for every step), or the connect and between-pieces limits above."""
+    import httpx
+
+    return timeout if timeout is not None else httpx.Timeout(STREAM_GAP_TIMEOUT_SECONDS,
+                                                             connect=CONNECT_TIMEOUT_SECONDS)
+
+
+USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
+
+
+def record_model(usage, chunk, requested):
+    """Note which model answered: the ID in the provider's response, exactly as returned, or the
+    requested ID only if the response carries none. `model_source` says which one it is."""
+    served = getattr(chunk, "model", None)
+    if isinstance(served, str) and served.strip():
+        usage.update(model=served.strip(), model_source="response")
+    elif usage.get("model_source") != "response":
+        usage.update(model=requested.split("/")[-1], model_source="requested")
+
+
+def add_usage(total, part):
+    """Add one call's model and token counts to a running total (a dict, or None to skip)."""
+    if total is None:
+        return
+    for key in ("model", "model_source"):
+        if key in part:
+            total[key] = part[key]
+    for key in USAGE_FIELDS:
+        if key in part:
+            total[key] = total.get(key, 0) + part[key]
+
+
+def _ask_json(prompt, max_tokens, token=None, usage=None, api_key=None, **options):
+    call = {}
+    try:
+        reply = "".join(stream_chat([EDITOR, {"role": "user", "content": prompt}], max_tokens=max_tokens,
+                                    temperature=0.4, token=token, model=ANALYSIS_MODEL, usage=call,
+                                    api_key=api_key, **options))
+    finally:
+        add_usage(usage, call)  # a failed call may still have used tokens
     match = re.search(r"\{.*\}", reply, re.DOTALL)
     try:
         data = json.loads(match.group(0)) if match else {}
@@ -219,8 +270,10 @@ def stand_in_look(name, text):
     return best if counts[best] and list(counts.values()).count(counts[best]) == 1 else "person"
 
 
-def analyze_chapter(chapter, summary="", cast=None, token=None):
+def analyze_chapter(chapter, summary="", cast=None, token=None, usage=None, api_key=None):
     """Ask the model for a story summary, cast list, illustration scene and next-step choices.
+
+    If `usage` is a dict, it collects the analysis model and the token counts of all its calls.
 
     Returns a dict with keys summary, cast, scene, scene_characters, choices and stand_ins (plain
     looks for this chapter's picture only, for characters who still have no look). Missing or
@@ -233,7 +286,7 @@ def analyze_chapter(chapter, summary="", cast=None, token=None):
         summary=summary or "(this is the first chapter)",
         cast="\n".join(f"- {n}: {a}" for n, a in cast.items()) or "(none yet)",
         chapter=chapter,
-    ), max_tokens=600, token=token)
+    ), max_tokens=600, token=token, usage=usage, api_key=api_key)
 
     # The protagonist gets its own key because small models skip it when it's just one list item.
     protagonist = data.get("main_character")
@@ -251,7 +304,8 @@ def analyze_chapter(chapter, summary="", cast=None, token=None):
     if missing():
         try:
             reply = _ask_json(DESCRIBE_PROMPT.format(names=", ".join(missing()), chapter=chapter), max_tokens=400,
-                              token=token, timeout=DESCRIBE_TIMEOUT_SECONDS, fallback=False)
+                              token=token, usage=usage, api_key=api_key, timeout=DESCRIBE_TIMEOUT_SECONDS,
+                              fallback=False)
             _add_looks(cast, reply.get("characters") or [])
         except Exception:
             logger.warning("Describing characters %s failed", missing(), exc_info=True)
@@ -295,45 +349,94 @@ def request_options(model):
     return None
 
 
-def _stream_api(messages, max_tokens, temperature, token=None, primary=TEXT_MODEL, timeout=None, fallback=True):
+def read_usage(chunk):
+    """Token counts from a streamed chunk, if it carries them.
+
+    OpenAI-style APIs send them on the last chunk when asked with stream_options.include_usage;
+    Groq has also used an `x_groq.usage` field. Either is accepted; anything else is ignored.
+    """
+    if not isinstance(chunk, dict):
+        return {}
+    found = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
+    if not found:
+        return {}
+    return {k: found[k] for k in USAGE_FIELDS if isinstance(found.get(k), int)}
+
+
+def _stream_api(messages, max_tokens, temperature, token=None, primary=TEXT_MODEL, timeout=None, fallback=True,
+                usage=None, api_key=None):
+    if api_key and TEXT_PROVIDER == "groq":
+        # A visitor's own key: never let the provider's raw error travel on, in case it quotes the key.
+        try:
+            yield from _call_api(messages, max_tokens, temperature, token, primary, timeout, fallback, usage, api_key)
+        except StoryError as e:
+            raise StoryError(str(e).replace(api_key, "[your key]")) from None
+        except Exception:
+            raise StoryError("Model request failed (network error). Please try again.") from None
+        return
+    yield from _call_api(messages, max_tokens, temperature, token, primary, timeout, fallback, usage, None)
+
+
+def _call_api(messages, max_tokens, temperature, token, primary, timeout, fallback, usage, api_key):
+    import httpx
     from huggingface_hub import InferenceClient
     from huggingface_hub.errors import HfHubHTTPError
 
+    timeout = request_timeout(timeout)
+
     if TEXT_PROVIDER == "groq":
-        # Groq speaks the OpenAI chat API, which InferenceClient can call directly.
-        client = InferenceClient(base_url=GROQ_BASE_URL, api_key=GROQ_API_KEY, timeout=timeout)
+        # Groq speaks the OpenAI chat API, which InferenceClient can call directly. A new client per
+        # request, so a visitor's key is never shared with another request.
+        client = InferenceClient(base_url=GROQ_BASE_URL, api_key=api_key or GROQ_API_KEY, timeout=timeout)
         retry_statuses = GROQ_FALLBACK_STATUSES
     else:
         client = InferenceClient(provider="auto", api_key=token, timeout=timeout)
         retry_statuses = FALLBACK_STATUSES
-    error = None
-    for model in models_to_try(primary, TEXT_FALLBACK_MODELS if fallback else []):
-        started = False
-        try:
-            for chunk in client.chat_completion(
-                messages, model=model, stream=True, max_tokens=max_tokens, temperature=temperature, top_p=0.95,
-                extra_body=request_options(model),
-            ):
-                if chunk.choices and chunk.choices[0].delta.content:
-                    started = True
-                    yield chunk.choices[0].delta.content
-            return
-        except HfHubHTTPError as e:
-            error = e
-            # Switching models halfway through a chapter would produce a jarring seam, so only
-            # fall back before any text has been shown.
-            if started or status_of(e) not in retry_statuses:
-                break
-            print(f"[text] {model} failed with {status_of(e)}; trying the next model")
-    if TEXT_PROVIDER == "groq":
-        raise StoryError(explain_groq_error(error)) from error
-    raise StoryError(explain_hf_error(error)) from error
+    # Always close the client, which closes its open response: when a caller stops reading early
+    # (the chapter deadline, a visitor leaving), the model request ends instead of running on.
+    try:
+        error = None
+        for model in models_to_try(primary, TEXT_FALLBACK_MODELS if fallback else []):
+            started = False
+            try:
+                for chunk in client.chat_completion(
+                    messages, model=model, stream=True, max_tokens=max_tokens, temperature=temperature, top_p=0.95,
+                    extra_body=request_options(model),
+                    stream_options={"include_usage": True} if TEXT_PROVIDER == "groq" else None,
+                ):
+                    if usage is not None:
+                        usage.update(read_usage(chunk))
+                        record_model(usage, chunk, model)
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        started = True
+                        yield chunk.choices[0].delta.content
+                return
+            except httpx.TimeoutException as e:
+                # No connection, or no new piece for too long: a stalled request, safe to try again.
+                raise StoryError(STALLED) from e
+            except HfHubHTTPError as e:
+                error = e
+                # Switching models halfway through a chapter would produce a jarring seam, so only
+                # fall back before any text has been shown.
+                if started or status_of(e) not in retry_statuses:
+                    break
+                print(f"[text] {model} failed with {status_of(e)}; trying the next model")
+        if TEXT_PROVIDER == "groq":
+            raise StoryError(explain_groq_error(error, own_key=bool(api_key))) from error
+        raise StoryError(explain_hf_error(error)) from error
+    finally:
+        close = getattr(client, "close", None)
+        if close:
+            close()
 
 
-def explain_groq_error(e):
+def explain_groq_error(e, own_key=False):
     status = status_of(e)
     if status == 401:
-        return "Groq rejected the API key. Set a valid GROQ_API_KEY."
+        return "Groq rejected your API key. Check it and try again." if own_key else \
+            "Groq rejected the API key. Set a valid GROQ_API_KEY."
+    if status == 429 and own_key:
+        return "Your Groq key has hit its rate limit. Wait a minute and try again."
     if status == 429:
         return "The free story models are busy right now. Wait a minute and try again."
     return f"Model request failed ({status or 'network error'}). Please try again."

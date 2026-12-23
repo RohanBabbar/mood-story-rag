@@ -7,6 +7,9 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
+# Gradio's usage telemetry is on by default; keep it off so nothing about visitors leaves the server.
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
+
 # huggingface_hub reads HF_TOKEN; keep supporting the older HUGGINGFACE_TOKEN name.
 HF_TOKEN = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN")
 if HF_TOKEN:
@@ -37,6 +40,7 @@ ANALYSIS_MODEL = os.getenv("ANALYSIS_MODEL", "openai/gpt-oss-20b" if TEXT_PROVID
 # "sd-turbo" -> SD-Turbo in this process: one denoising step, fast enough for a free CPU Space
 #               (~30 s per picture), so it is the default alongside Groq, which has no image models
 # "local"    -> Stable Diffusion 1.5 on this machine's GPU
+# "none"     -> text only: no image model is loaded, so the server needs far less memory and CPU
 IMAGE_PROVIDER = "local" if BACKEND == "local" else os.getenv(
     "IMAGE_PROVIDER", "sd-turbo" if TEXT_PROVIDER == "groq" else "hf").lower()
 _IMAGE_DEFAULTS = {
@@ -44,13 +48,14 @@ _IMAGE_DEFAULTS = {
     "sd-turbo": "stabilityai/sd-turbo",
     "local": "stable-diffusion-v1-5/stable-diffusion-v1-5",
 }
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", _IMAGE_DEFAULTS.get(IMAGE_PROVIDER, _IMAGE_DEFAULTS["hf"]))
+IMAGES_ENABLED = IMAGE_PROVIDER != "none"
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", _IMAGE_DEFAULTS.get(IMAGE_PROVIDER, _IMAGE_DEFAULTS["hf"])) if IMAGES_ENABLED else ""
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Optional LoRA adapter applied on top of the local base model; when set, the UI offers a
 # "Story model" toggle between the adapter and the plain base. Off by default: the current adapter
-# (RohanBabbar/lora-finetuned-mood-story) changes the base weights by ~0.007%, so its output is
-# identical to the base model's. unsloth/Llama-3.2-3B-Instruct is the ungated copy of its base.
+# (RohanBabbar/lora-finetuned-mood-story) changes the weights it modifies by ~0.006%, so it has almost
+# no effect (see eval/results/adapter_check.md). unsloth/Llama-3.2-3B-Instruct is the ungated copy of its base.
 ADAPTER_REPO = os.getenv("ADAPTER_REPO", "") if BACKEND == "local" else ""
 
 OUTPUT_DIR = Path(tempfile.gettempdir()) / "mood-story"
@@ -70,6 +75,35 @@ REQUIRE_LOGIN = os.getenv("REQUIRE_LOGIN", "true" if ON_SPACES and TEXT_PROVIDER
 # When visitors use the owner's token (no login), cap how many chapters each one can write per day.
 # 0 disables the cap; it's off by default for local use.
 CHAPTERS_PER_DAY = int(os.getenv("CHAPTERS_PER_DAY", "10" if ON_SPACES and not REQUIRE_LOGIN else "0"))
+# Chapters per day for all visitors together, so free text-model quota can't run out. 0 disables it.
+GLOBAL_CHAPTERS_PER_DAY = int(os.getenv("GLOBAL_CHAPTERS_PER_DAY", "60"))
+# Visitors who bring their own Groq key pay for their text, but the server (and its picture CPU) is
+# still the owner's: they skip the global cap and get this many chapters a day instead.
+BYO_CHAPTERS_PER_DAY = int(os.getenv("BYO_CHAPTERS_PER_DAY", "10"))
+# The longest a chapter's text may take in all, in seconds. Each gap between streamed pieces has its
+# own 60 s limit (app/llm.py), so a chapter stops at most about a minute after this. 0 turns it off.
+CHAPTER_DEADLINE_SECONDS = float(os.getenv("CHAPTER_DEADLINE_SECONDS", "300"))
+# The ?ref= tags the usage log keeps as they are (e.g. ?ref=gallery on the gallery's link). Any other
+# value is logged as "other", so a URL can't put free text (a name, an email) into the log.
+KNOWN_REFS = tuple(r.strip().lower() for r in os.getenv("KNOWN_REFS", "gallery,resume,linkedin,github").split(",")
+                   if r.strip())
+# Cap for everyone on one container while the shared limit store can't be reached. Never 0 by design.
+FALLBACK_CHAPTERS_PER_DAY = max(1, int(os.getenv("FALLBACK_CHAPTERS_PER_DAY", "10")))
+# Idle tabs keep the server awake (Gradio's heartbeat), so the page pauses itself after this many
+# minutes without interaction, or while the tab is hidden. 0 turns either timeout off.
+IDLE_PAUSE_MINUTES = float(os.getenv("IDLE_PAUSE_MINUTES", "10"))
+HIDDEN_PAUSE_MINUTES = float(os.getenv("HIDDEN_PAUSE_MINUTES", "10"))
+
+# Usage events: a directory on a modal.Volume, and the Volume's name so each event can be committed.
+# Unset (local runs) means no events are written.
+EVENTS_DIR = os.getenv("EVENTS_DIR", "")
+EVENTS_VOLUME = os.getenv("EVENTS_VOLUME", "")
+# Name of a modal.Dict that keeps the counts across restarts; unset keeps them in memory.
+LIMITS_DICT = os.getenv("LIMITS_DICT", "")
+# How many proxies you control sit in front of the app (see app/limits.py:client_address).
+TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS", "0"))
+# Where to send visitors when a limit is reached. Placeholder until the GitHub Pages gallery is live.
+GALLERY_URL = os.getenv("GALLERY_URL", "https://rohanbabbar.github.io/mood-story-rag/")
 
 # Generated images, audio and zips older than this are deleted.
 FILE_RETENTION_HOURS = float(os.getenv("FILE_RETENTION_HOURS", "24"))

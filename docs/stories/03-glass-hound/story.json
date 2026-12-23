@@ -1,0 +1,70 @@
+{
+  "title": "A memory for the Glass Hound",
+  "premise": "Princess Imen falls asleep in the Sunken Galleries and wakes with a stranger's memories, and the Glass Hound is following her.",
+  "genre": "Fantasy",
+  "mood": "Eerie",
+  "lore": [
+    "qasr-amun.md",
+    "veyra.md"
+  ],
+  "generated": "2026-11-30",
+  "models": {
+    "story": "gpt-oss-120b + gpt-oss-20b",
+    "analysis": "gpt-oss-20b",
+    "pictures": "sd-turbo"
+  },
+  "pre_generated": true,
+  "usage_log": [
+    {
+      "chapter": 1,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1373,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1131,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 2,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1936,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1310,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 3,
+      "story_model": "gpt-oss-20b",
+      "story_tokens": 2599,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1588,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    }
+  ],
+  "model_source": "requested",
+  "chapters": [
+    {
+      "direction": "",
+      "text": "Imen slipped a thin blanket over her shoulders and let the cold seep into the stone, the Sunken Galleries humming with a silence that seemed to swallow breath. She had promised herself a brief rest before the next ash‑sweeping shift, but the air grew thick with a perfume of forgotten rain, and her eyes fluttered shut.\n\nWhen she opened them, the lanterns that hung from the vaulted arches were lit by a light she did not recognize—pale as moonlit glass, casting shadows of people she had never met. A voice whispered in her mind, not in words but in the feeling of a market stall at dusk, the taste of spiced figs, the sting of a blade she had never held. Images cascaded, each a breath of another’s life, and Imen felt her own thoughts dissolve like sand through a sieve.\n\nA low growl vibrated against the stone, and she turned. The Glass Hound emerged from the darkness, its body a mosaic of shimmering shards that caught the lantern glow and fractured it into a thousand glints. Its eyes were twin opals, reflecting the stranger’s memories she now wore like a second skin.\n\n“Who are you?” Imen asked, voice trembling, though the Hound could not answer in speech. Its head lowered, and a single shard brushed her cheek, cold as winter glass. The contact sent a shock through the borrowed recollections, snapping a fragment of a sailor’s laughter into her ears.\n\nShe stumbled forward, the floor slick with centuries of ash. “You’re following me,” she whispered, half to the creature, half to the echo of a far‑away harbor. The Hound’s tail swished, scattering tiny fragments that rose like snowflakes before melting into the air.\n\nA distant drip sounded, each drop a reminder that the Mother Well’s water still lingered below. Imen felt the pull of the forgotten vessels, their secrets tugging at her sleeves, urging her deeper into the labyrinth where the past waited to be reclaimed.",
+      "image": "chapter_1.webp",
+      "alt": "Illustration: Imen kneels, a shard of the Glass Hound touches her cheek, lightning of memory flashes across her face."
+    },
+    {
+      "direction": "Imen investigates the shard's origin",
+      "text": "Imen knelt where the glass shard had kissed her cheek, feeling the chill linger like frost on a windowpane. The fragment pulsed faintly, a tiny heart beating inside the stone, and a thin line of violet light traced a path along the floor, vanishing behind a cracked column. She brushed ash from her sleeves, the particles swirling up and settling in a perfect circle around the mark.\n\n“Show me,” she whispered, more to the shard than to the Hound, and the violet filament brightened, pulling the Glass Hound forward as if it too were a compass. The creature’s opalescent eyes flickered, and a low, resonant hum rose from its fur, matching the rhythm of the shard’s pulse.\n\nThe line led them into a side chamber that had been sealed for ages. Its doorway was barred with a lattice of obsidian glass, etched with spirals that seemed to shift when not directly observed. Imen pressed her palm against the cold surface; the glass sang a mournful chord, and the bars melted away like sugar in rain.\n\nInside, a solitary figure hunched over a workbench, his back turned. He wore a mantle of soot‑blackened silk, and his hands were stained with molten amber. When he turned, the lamplight caught the scar above his left eyebrow—Hamid Sel, the astronomer, his eyes wide with startled curiosity.\n\n“Did you hear the well?” Hamid hissed, voice trembling. “It called me here, said the memory of the first tide is hidden in a cup that never broke.”\n\nImen lifted the shard, and the violet thread snapped, releasing a burst of silvery vapor that coalesced into a tiny crystal cup, flawless and humming with a faint echo of surf. The cup hovered, trembling as if eager to be filled.\n\n“The throne’s crack is more than a symbol,” Hamid muttered, eyes darting to the cup. “It’s a conduit. If we pour the tide’s memory into it, the glass may remember the water itself.”\n\nA sudden clatter echoed from the far end of the chamber—metal on stone—signaling that someone else had entered, their footsteps muffled by the ash‑laden air. The Glass Hound’s tail twitched, scattering a cascade of glittering fragments that rose like fireflies, illuminating a shadow slipping between the pillars.",
+      "image": "chapter_2.webp",
+      "alt": "Illustration: Imen kneels beside a pulsing shard, the Glass Hound leans forward, and Hamid Sel turns from his workbench, holding a humming crystal cup."
+    },
+    {
+      "direction": "Imen pours tide memory into cup",
+      "text": "The sudden clatter rattled the glass walls, and a shape coiled through the corridor, its silhouette a dark ribbon against the flickering lanterns. Imen's breath caught; the glass cup trembled, as if sensing an unseen presence. The cup's surface rippled, a silver mist swirling within its depths.\n\n“Who disturbs us?” Imen whispered, clutching the shard that had once been a fragment of a sailor's laugh. Her fingers tightened on the cool stone, the scar above her eyebrow glowing faintly in the dim light.\n\nA low chuckle bubbled from the shadows. A figure stepped forward, cloaked in a mantle of midnight blue that seemed to absorb the lantern glow. Their eyes were pale as moonlit glass, and a single silver ring hung at the tip of their finger, catching the light in a prismatic flare.\n\n“You can’t leave this place,” the newcomer said, voice smooth as the tide itself. “The cup holds the first tide, but the tide is only the beginning. There is a second memory, deeper, darker. And it wants to be freed.”\n\nImen felt the weight of the cup shift, as if the tide's memory had grown restless. The silver mist swelled, forming a translucent wave that rolled toward the cup. She knew she had to act—yet the cup's hum seemed to echo a warning, a chorus of forgotten songs that warned of careless hands.\n\nHamid Sel stepped forward, his soot-blackened mantle billowing. He stared at the cup, then at Imen, and finally at the cloaked figure. “We cannot trust this stranger,” he murmured, voice hoarse. “Glass magic is fragile, and a single shout could shatter the memory.”\n\nThe cloaked figure raised a hand, and a faint, iridescent glow spread across the corridor. “Glass is a mirror,” they said. “The memory will only leave if you let it see itself. Pour the tide into the cup, then let the cup see the world beyond the well.”\n\nImen stared at the cup, its silver surface trembling with the memory of surf. Her hand hovered above it, the shard trembling in her palm. The air grew colder, a chill that seeped into her bones, as the Glass Hound’s opalescent eyes narrowed, watching the impending act.\n\nShe inhaled sharply, the scent of salt and stone filling her lungs. With a trembling motion, she lifted the cup, the silver mist swirling around her fingers, and began to pour. The memory of the first tide poured out, a liquid of light that flowed into the cup, filling it with a glow that matched the lanterns' pale hue. The cup shivered, the hum growing louder, a chorus of waves that seemed to echo through the very stone.\n\nThen, as the liquid reached its peak, a sudden, sharp crack split the silence, reverberating through the corridor. The glass of the cup fractured, shards falling like snowflakes onto the ash. The silver mist rushed out, coalescing into a figure—tall, pale, and shimmering—its outline shifting as if alive with the tide itself.",
+      "image": "chapter_3.webp",
+      "alt": "Illustration: Imen holds the glass cup, the cloaked figure watches, the silver mist swirls around them."
+    }
+  ]
+}

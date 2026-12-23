@@ -1,0 +1,70 @@
+{
+  "title": "A song for the moon bread",
+  "premise": "Lila's moon bread has stopped rising, and the only cure is a song from the caves beneath Mount Ardent.",
+  "genre": "Fantasy",
+  "mood": "Whimsical",
+  "lore": [
+    "qasr-amun.md",
+    "veyra.md"
+  ],
+  "generated": "2026-11-30",
+  "models": {
+    "story": "gpt-oss-120b",
+    "analysis": "gpt-oss-20b",
+    "pictures": "sd-turbo"
+  },
+  "pre_generated": true,
+  "usage_log": [
+    {
+      "chapter": 1,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1449,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1236,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 2,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1998,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1270,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 3,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 2461,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1405,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    }
+  ],
+  "model_source": "requested",
+  "chapters": [
+    {
+      "direction": "",
+      "text": "Lila stared at the dough, its surface stubbornly flat, as if the night sky itself had forgotten to swell. “Night, we’ve got a problem,” she whispered, and the black cat flicked his tail, his green eyes glinting with a mischief that never quite matched the gloom. The bakery’s bell chimed a low sigh; even the moon beyond the clouds seemed to hold its breath.\n\nA gust of wind slipped through the open window, carrying a faint, trembling hum that smelled of pine and old stone. It was the sound of a song half‑remembered, the kind that rose from the Hollow Caves when the wind dared to wander inside. Lila’s heart fluttered. The ancient cure was a verse sung by a traveler who had slept among the echoing walls; the melody could coax the moon bread to rise again.\n\nShe pulled a button‑shaped coin from her apron and pressed it to her chest. “I’ll fetch the song,” she declared, and Night leapt onto the counter, his whiskers twitching in agreement.\n\nOn the floating path that led down to the cliffs of Mount Ardent, Lila met a lanky boy named Tomas, his cheeks dusted with flour and his voice still raw from morning practice. “You need a note from the caves?” he asked, eyes wide with curiosity. “I’ve been studying the Root at the Choir of Thorns. I can hold a single tone for an hour, but I’ve never heard a song that’s truly new.”\n\nLila smiled, the first curve of hope breaking across her face. “Then we’ll give Kessath something he’s never heard.”\n\nThey descended the winding stairwell, each step echoing like a drumbeat. When they reached the cavern’s mouth, the stone wyrm coiled lazily, his scales shimmering with the colors of forgotten lullabies. “Speak a melody I do not know,” he rumbled, his voice a low rumble that resonated through the rock.\n\nTomas inhaled, then sang a simple, bright trill that rose like sunrise over the river. The wyrm’s eyes widened, and a ripple of unseen music slipped from the walls, winding toward them like a silver thread. Lila felt the promise of a new verse humming in her bones, ready to carry the moon bread skyward—if only they could catch it before the silence returned.",
+      "image": "chapter_1.webp",
+      "alt": "Illustration: Lila holds a button-shaped coin to her chest while Night watches, and Tomas sings a bright trill near the cavern entrance."
+    },
+    {
+      "direction": "Lila searches for the hidden verse",
+      "text": "The silver thread slipped through Lila’s fingertips, humming like a restless brook, then vanished into a darkness that smelled of damp stone and forgotten lullabies. “It’s gone,” she breathed, cheeks flushed with the sudden chill.\n\nNight padded forward, his paws silent on the cool basalt, and halted at a fissure where a faint glow pulsed. From the crack emerged a tiny figure, no taller than a loaf, with wings of translucent parchment and eyes that flickered like candle flames. “I’m Vira, a song‑weaver of the caves,” the sprite chirped, voice rippling like wind through reeds. “The verse you seek hides where the echo forgets its own name.”\n\nLila knelt, her apron rustling. “How do we find a place that forgets?”\n\nVira floated higher, tracing a delicate arc that left a trail of glittering notes. “Follow the melody that never repeats. It will lead you to the Chamber of Unheard.” She pointed toward a narrow tunnel whose walls were etched with runes that seemed to shift whenever the eye lingered.\n\nTomas tightened his grip on his breath, feeling the Root thrum in his chest. “If I hold the note longer, maybe the tunnel will open,” he suggested, eyes shining with stubborn resolve.\n\nLila nodded, pulling a button‑shaped token from her pocket and pressing it to the stone floor. “Then let’s give the cave a reason to remember us.” She inhaled, letting the lingering verse coil around her throat, and sang the half‑remembered hum that had drifted in on the wind.\n\nThe tunnel responded with a soft sigh, and the runes glowed brighter, revealing a doorway shaped like a mouth. As the stone mouth widened, a warm breeze escaped, carrying the scent of fresh rain and distant seas. Inside, a vaulted space glimmered with floating sheets of music, each waiting for a voice to claim it.\n\nNight twitched his ears, and Vira whispered, “Step inside, and the verse will choose you.” Lila felt the promise of the hidden song pulse just beyond the threshold, urging her forward.",
+      "image": "chapter_2.webp",
+      "alt": "Illustration: Lila kneels beside a glowing fissure, singing while Night watches and Tomas holds his breath, Vira floats above them."
+    },
+    {
+      "direction": "Lila sings louder to open the door",
+      "text": "Lila pressed her lips tighter, the note swelling until it brushed the vaulted ceiling like a sunrise over a glass lake. The air quivered, and the floating sheets of music fluttered upward, each one humming a different timbre as if startled awake. Night’s ears twitched in rhythm, and Vira’s translucent wings caught the light, scattering it into a cascade of tiny chords.\n\n“Hold it steady, Lila,” Tomas whispered, his breath a trembling thread that wove through the rising sound. He clenched his fists, feeling the Root pulse like a heartbeat beneath his skin, ready to lend his own steady hum if she faltered.\n\nThe doorway, shaped like a mouth, quivered as if tasting the melody. A low, resonant chuckle rolled from the stone, and the mouth split, revealing a narrow corridor lined with crystal arches that sang each time a footstep touched them. The corridor seemed to breathe, inhaling the song and exhaling a cool mist scented with pine and seafoam.\n\nA sudden crack split the silence, and from the far end of the passage a faint glimmer emerged—a shard of moonlight caught in a web of silver threads. The shard pulsed, casting a pattern of notes onto the walls that spelled a single word: *Echo*.\n\nVira hovered forward, her voice a whisper of wind over reeds. “The Echo Chamber lies beyond. It devours every song it hears, but it also returns a fragment none have heard before.”\n\nLila’s eyes widened. “If we can coax it to swallow this verse, perhaps it will spit out the one we need for the bread.”\n\nNight leapt onto a crystal arch, his paws leaving bright prints that resonated with the hum. He let out a soft, purring trill that blended with Lila’s note, weaving a richer tapestry. The stone arches vibrated, and a hidden panel slid aside, revealing a staircase spiraling downward into darkness that thrummed with a low, inviting drone.\n\n“Ready?” Tomas asked, his voice barely audible over the growing chorus.\n\nLila nodded, feeling the song swell within her chest like a tide about to surge. She lifted her voice, louder and steadier than ever, and the stairway began to glow, each step lighting up with a fresh stanza of unheard music. The path beckoned, promising the Echo’s secret—and a chance to save the Moonwhisper Bakery.",
+      "image": "chapter_3.webp",
+      "alt": "Illustration: Lila sings, sheets flutter, Night purrs, Vira hovers, crystal arches vibrate"
+    }
+  ]
+}

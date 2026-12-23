@@ -7,8 +7,8 @@ import threading
 import time
 import uuid
 import zipfile
-from collections import defaultdict, deque
-from datetime import date
+from collections import deque
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,10 +17,22 @@ import gradio as gr
 from app.config import (
     ADAPTER_REPO,
     BACKEND,
+    BYO_CHAPTERS_PER_DAY,
+    CHAPTER_DEADLINE_SECONDS,
     CHAPTERS_PER_DAY,
+    EVENTS_DIR,
+    EVENTS_VOLUME,
+    FALLBACK_CHAPTERS_PER_DAY,
     FILE_RETENTION_HOURS,
+    GALLERY_URL,
+    GLOBAL_CHAPTERS_PER_DAY,
+    HIDDEN_PAUSE_MINUTES,
+    IDLE_PAUSE_MINUTES,
     IMAGE_MODEL,
     IMAGE_PROVIDER,
+    IMAGES_ENABLED,
+    KNOWN_REFS,
+    LIMITS_DICT,
     MAX_LORE_FILE_MB,
     MAX_LORE_FILES,
     MAX_LORE_WORDS,
@@ -29,7 +41,22 @@ from app.config import (
     REQUIRE_LOGIN,
     ROOT_DIR,
     TEXT_MODEL,
+    TEXT_PROVIDER,
+    TRUSTED_PROXY_HOPS,
 )
+from app.events import (
+    ANALYSIS,
+    CHAPTER_FAILED,
+    CHAPTER_OK,
+    LIMIT_HIT,
+    LIMITER_FALLBACK,
+    VISIT,
+    EventLog,
+    ref_label,
+    volume_committer,
+)
+from app.idle import BUSY_MARKER, PAUSED_PAGE, PAUSED_PAGE_CSP, PAUSED_PATH, guard_script
+from app.limits import VISITOR, DailyLimits, GuardedLimits, MemoryStore, client_address, modal_store
 from app.llm import (
     LENGTHS,
     StoryError,
@@ -177,7 +204,9 @@ def render_story(chapters, phase=None):
             f'<section class="chapter"><div class="chapter-head"><span class="numeral">{_roman(i)}.</span>'
             f'<span class="meta">{meta}{lore}</span></div>{direction}{figure}{status}<div class="chapter-text">{body}</div></section>'
         )
-    return '<div class="book">' + '<div class="fleuron">&#8258;</div>'.join(parts) + "</div>"
+    # The idle guard (app/idle.py) never pauses the page while this marker is present.
+    busy = f" {BUSY_MARKER}" if phase else ""
+    return f'<div class="book"{busy}>' + '<div class="fleuron">&#8258;</div>'.join(parts) + "</div>"
 
 
 def render_notes(story):
@@ -262,46 +291,96 @@ def process_lore(files):
     return lore, status
 
 
-class DailyLimiter:
-    """Caps chapters per visitor per day. In memory, so it resets when the app restarts."""
+events = EventLog(EVENTS_DIR or None, commit=volume_committer(EVENTS_VOLUME) if EVENTS_VOLUME else None)
+_limit_store = modal_store(LIMITS_DICT) if LIMITS_DICT else MemoryStore()
+limits = GuardedLimits(
+    DailyLimits(_limit_store, CHAPTERS_PER_DAY, GLOBAL_CHAPTERS_PER_DAY),
+    fallback=DailyLimits(MemoryStore(), CHAPTERS_PER_DAY, FALLBACK_CHAPTERS_PER_DAY),
+    on_fallback=lambda: events.write(LIMITER_FALLBACK),
+)
+# Own-key visitors: their own per-visitor count and no global cap, since the text is on their key.
+byo_limits = GuardedLimits(
+    DailyLimits(_limit_store, BYO_CHAPTERS_PER_DAY, 0, namespace="byo"),
+    fallback=DailyLimits(MemoryStore(), BYO_CHAPTERS_PER_DAY, FALLBACK_CHAPTERS_PER_DAY, namespace="byo"),
+    on_fallback=lambda: events.write(LIMITER_FALLBACK, byo=True),
+)
 
-    def __init__(self, limit):
-        self.limit = limit
-        self.counts = defaultdict(int)
-        self.day = date.today()
-        self.lock = threading.Lock()
-
-    def take(self, key):
-        with self.lock:
-            if date.today() != self.day:
-                self.counts.clear()
-                self.day = date.today()
-            if self.counts[key] >= self.limit:
-                return False
-            self.counts[key] += 1
-            return True
+_GALLERY_LINK = f'<a href="{html.escape(GALLERY_URL)}" target="_blank" rel="noopener">gallery of finished stories</a>'
 
 
-limiter = DailyLimiter(CHAPTERS_PER_DAY)
-
-
-def visitor_id(request):
-    if request is None:
-        return "local"
-    forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+def limit_message(reached, per_visitor):
+    if reached == VISITOR:
+        return (f"You've written today's {per_visitor} chapters. This demo runs on free credit, so that's "
+                f"the daily limit: come back tomorrow, or browse the {_GALLERY_LINK}.")
+    return f"The demo has used up today's free chapters for everyone. Try again tomorrow, or browse the {_GALLERY_LINK}."
 
 
 def inference_token(oauth_token, request):
-    """Pick whose HF token pays for this chapter, enforcing login or the daily cap."""
+    """Pick whose HF token pays for this chapter, enforcing login where it is required."""
     if REQUIRE_LOGIN:
         if oauth_token is None:
             raise StoryError("Sign in with Hugging Face first (button at the top). "
                              "Stories use your own free Hugging Face inference credits.")
         return oauth_token.token
-    if CHAPTERS_PER_DAY and not limiter.take(visitor_id(request)):
-        raise StoryError(f"That's the daily limit of {CHAPTERS_PER_DAY} chapters. Come back tomorrow!")
     return None  # use the server's own HF_TOKEN
+
+
+def clean_own_key(key):
+    """A visitor's own Groq key, checked for shape only. The key itself is never echoed back."""
+    key = (key or "").strip()
+    if not key or TEXT_PROVIDER != "groq":
+        return None
+    if not key.startswith("gsk_") or len(key) > 200 or any(c.isspace() for c in key):
+        raise StoryError("That doesn't look like a Groq API key (they start with gsk_).")
+    return key
+
+
+def ref_of(request):
+    """The page's ?ref= tag as a log label (a known tag or "other"), or None. Gradio passes the
+    page URL's query string to every event."""
+    params = dict(getattr(request, "query_params", None) or {}) if request is not None else {}
+    return ref_label(params.get("ref"), KNOWN_REFS)
+
+
+def log_visit(request: gr.Request = None):
+    """Log that the page was opened, with its ?ref= tag. Never breaks the page."""
+    try:
+        visitor = None if REQUIRE_LOGIN else limits.visitor(client_address(request, TRUSTED_PROXY_HOPS))
+        events.write(VISIT, visitor, ref=ref_of(request))
+    except Exception as e:
+        logger.warning("Could not log a visit (%s)", type(e).__name__)
+
+
+def check_limits(request, byo=False):
+    """Stop here if a daily limit is reached; otherwise return what to count the chapter against.
+
+    Signed-in visitors pay with their own credits, so they aren't limited. If the shared store
+    fails, the container's own in-memory cap applies instead (see GuardedLimits).
+    """
+    if REQUIRE_LOGIN:
+        return None
+    guarded = byo_limits if byo else limits
+    counter, visitor, reached = guarded.check(client_address(request, TRUSTED_PROXY_HOPS))
+    if reached:
+        events.write(LIMIT_HIT, visitor, limit=reached, byo=byo, ref=ref_of(request))
+        raise StoryError(limit_message(reached, guarded.shared.per_visitor))
+    return guarded, counter, visitor
+
+
+def visitor_of(ticket):
+    return ticket[2] if ticket else None
+
+
+def count_chapter(ticket, usage, byo=False, ref=None):
+    if ticket is not None:
+        guarded, counter, visitor = ticket
+        guarded.record(counter, visitor)
+    events.write(CHAPTER_OK, visitor_of(ticket), byo=byo, ref=ref, **usage)
+
+
+def redact(text, secret):
+    """Remove a visitor's key from any text shown or logged, in case an error quotes it."""
+    return text.replace(secret, "[your key]") if secret else text
 
 
 def notice(message, story):
@@ -314,8 +393,12 @@ def notice(message, story):
     yield story_view(story)
 
 
+TOO_SLOW = (f"The chapter took longer than {CHAPTER_DEADLINE_SECONDS / 60:g} minutes and was stopped. "
+            "It wasn't counted against your daily chapters; please try again.")
+
+
 def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length, model_choice=FINE_TUNED,
-                  request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
+                  own_key="", request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
     """Stream the next chapter (or the first one), then analyse and illustrate it."""
     prompt = (prompt or "").strip()
     mood = (mood or "").strip()
@@ -329,6 +412,9 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
         if refusal:
             raise StoryError(refusal)
         token = inference_token(oauth_token, request)
+        # Used for this request's Groq calls only: never stored, logged or put in a shared client.
+        api_key = clean_own_key(own_key)
+        visitor = check_limits(request, byo=bool(api_key))
     except StoryError as e:
         yield from notice(str(e), original)
         return
@@ -352,37 +438,54 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
     # Show the progress line straight away; the first words can take a moment to arrive.
     yield story_view(story, "writing")
     started = last_render = time.monotonic()
+    usage = {}  # the model that answered and its token counts, for the usage log
     try:
-        for piece in stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED):
-            chapter["text"] += piece
-            # Throttle UI updates; re-rendering on every token is wasteful.
-            if time.monotonic() - last_render > 0.08:
-                last_render = time.monotonic()
-                yield story_view(story, "writing")
+        # closing() ends the model request as soon as we stop reading, e.g. at the deadline.
+        with closing(stream_story(messages, length, token, use_adapter=model_choice == FINE_TUNED, usage=usage,
+                                  api_key=api_key)) as pieces:
+            for piece in pieces:
+                chapter["text"] += piece
+                if CHAPTER_DEADLINE_SECONDS and time.monotonic() - started > CHAPTER_DEADLINE_SECONDS:
+                    raise StoryError(TOO_SLOW)
+                # Throttle UI updates; re-rendering on every token is wasteful.
+                if time.monotonic() - last_render > 0.08:
+                    last_render = time.monotonic()
+                    yield story_view(story, "writing")
         chapter["text"] = trim_to_last_sentence(chapter["text"])
         if not chapter["text"]:
             raise StoryError("The model returned an empty chapter. Please try again.")
         TEXT_WAIT.record(time.monotonic() - started)
     except Exception as e:
-        yield from notice(str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}", original)
+        events.write(CHAPTER_FAILED, visitor_of(visitor), model=usage.get("model"), byo=bool(api_key),
+                     ref=ref_of(request))
+        message = str(e) if isinstance(e, StoryError) else f"Story generation failed: {e}"
+        yield from notice(redact(message, api_key), original)
         return
 
-    illustrate = art_style != NO_ILLUSTRATIONS
+    # Counted only once the text has arrived: failed or timed-out requests don't use up a visitor's day.
+    count_chapter(visitor, usage, byo=bool(api_key), ref=ref_of(request))
+
+    illustrate = IMAGES_ENABLED and art_style != NO_ILLUSTRATIONS
     yield story_view(story, "illustrating" if illustrate else "thinking")
     started = time.monotonic()
 
+    analysis_usage = {}
     try:
-        notes = analyze_chapter(chapter["text"], story["summary"], story["cast"], token)
+        notes = analyze_chapter(chapter["text"], story["summary"], story["cast"], token, usage=analysis_usage,
+                                api_key=api_key)
         story.update(summary=notes["summary"], cast=notes["cast"], choices=notes["choices"])
     except Exception as e:
-        print(f"[analysis failed] {e}")
+        print(redact(f"[analysis failed] {e}", api_key))
         notes = {"scene": "", "scene_characters": []}
+    if analysis_usage:
+        events.write(ANALYSIS, visitor_of(visitor), byo=bool(api_key), ref=ref_of(request), **analysis_usage)
 
     if illustrate:
         scene = notes["scene"] or first_sentences(chapter["text"])
         # Stand-ins cover characters the model wouldn't describe, for this picture only: never a bare name.
         characters = scene_cast(scene, notes["scene_characters"], {**story["cast"], **notes.get("stand_ins", {})})
         try:
+            chapter["scene"] = scene  # what the picture shows, in words (alt text for galleries)
             chapter["image"] = generate_image(scene, genre, mood or "evocative", art_style, characters, token)
             PICTURE_WAIT.record(time.monotonic() - started)
         except Exception:
@@ -394,9 +497,9 @@ def write_chapter(prompt, genre, mood, art_style, story, lore, use_lore, length,
 
 
 def follow_choice(choice, genre, mood, art_style, story, lore, use_lore, length, model_choice=FINE_TUNED,
-                  request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
+                  own_key="", request: gr.Request = None, oauth_token: gr.OAuthToken | None = None):
     yield from write_chapter(choice, genre, mood, art_style, story, lore, use_lore, length, model_choice,
-                             request, oauth_token)
+                             own_key, request, oauth_token)
 
 
 def random_idea():
@@ -509,19 +612,21 @@ HEAD = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;'
     '1,6..72,400&display=swap" rel="stylesheet">'
+    + guard_script(IDLE_PAUSE_MINUTES, HIDDEN_PAUSE_MINUTES)
 )
 
 CSS = (Path(__file__).parent / "style.css").read_text()
 
 
 def create_app():
-    credits = f"{TEXT_MODEL.split('/')[-1]} + {IMAGE_MODEL.split('/')[-1]}, MiniLM + FAISS for lore"
+    models = [TEXT_MODEL.split("/")[-1]] + ([IMAGE_MODEL.split("/")[-1]] if IMAGES_ENABLED else [])
+    credits = f"{' + '.join(models)}, MiniLM + FAISS for lore"
     # The Llama license asks apps built on it to say so.
     llama_notice = " · Built with Llama" if "llama" in TEXT_MODEL.lower() else ""
 
     # Uploaded lore files live in Gradio's cache; clear them out on the same schedule as our own files.
     retention = int(FILE_RETENTION_HOURS * 3600)
-    with gr.Blocks(title="mood story", delete_cache=(3600, retention)) as demo:
+    with gr.Blocks(title="mood story", delete_cache=(3600, retention), analytics_enabled=False) as demo:
         story_state = gr.State(new_story())
         lore_state = gr.State(None)
 
@@ -542,7 +647,10 @@ def create_app():
                     genre_input = gr.Dropdown(GENRES, value="Fantasy", label="Genre", allow_custom_value=True, min_width=120)
                     mood_input = gr.Dropdown(MOODS, value="Hopeful", label="Mood", allow_custom_value=True, min_width=120)
                 with gr.Row():
-                    art_style_input = gr.Dropdown(list(ART_STYLES), value=DEFAULT_ART_STYLE, label="Art style", min_width=120)
+                    # Text-only servers have no image model, so the style picker is hidden and fixed.
+                    art_style_input = gr.Dropdown(list(ART_STYLES) if IMAGES_ENABLED else [NO_ILLUSTRATIONS],
+                                                  value=DEFAULT_ART_STYLE if IMAGES_ENABLED else NO_ILLUSTRATIONS,
+                                                  label="Art style", min_width=120, visible=IMAGES_ENABLED)
                     length_input = gr.Dropdown(list(LENGTHS), value="Medium", label="Chapter length", min_width=120)
                 model_input = gr.Radio([FINE_TUNED, BASE_MODEL], value=FINE_TUNED, label="Story model",
                                        info="Your LoRA adapter, or the same model without it",
@@ -562,6 +670,14 @@ def create_app():
                                           file_count="multiple", height=110)
                     lore_status = gr.Markdown(NO_LORE_STATUS, elem_classes="hint")
                     use_lore = gr.Checkbox(value=True, label="Use lore when writing")
+
+                # Sent with each request and used only for it: the server never stores this value.
+                with gr.Accordion("Use your own Groq key", open=False, visible=TEXT_PROVIDER == "groq"):
+                    own_key_input = gr.Textbox(
+                        type="password", show_label=False, placeholder="gsk_...", max_length=200,
+                        info=f"Optional. Your key is used only for your own requests and is never stored or logged. "
+                             f"With it you get {BYO_CHAPTERS_PER_DAY} chapters a day. Free keys: console.groq.com/keys",
+                    )
 
             with gr.Column(scale=7, min_width=340, elem_classes="page"):
                 story_html = gr.HTML(EMPTY_STORY)
@@ -585,7 +701,7 @@ def create_app():
         )
 
         settings = [genre_input, mood_input, art_style_input, story_state, lore_state, use_lore, length_input,
-                    model_input]
+                    model_input, own_key_input]
         outputs = [story_state, story_html, notes_html, prompt_input, write_btn, choices_box, *choice_buttons, actions_row]
         # A local GPU can only run one generation at a time; hosted APIs can handle several.
         concurrency = 1 if BACKEND == "local" else 4
@@ -603,6 +719,7 @@ def create_app():
         narrate_btn.click(narrate_latest, inputs=story_state, outputs=audio_output)
         export_btn.click(export_story, inputs=story_state, outputs=download_output)
         clear_btn.click(reset_story, outputs=[*outputs, audio_output, download_output])
+        demo.load(log_visit)
 
     return demo
 
@@ -627,7 +744,7 @@ def start_background_tasks():
     # Load the embedding model now rather than on the first lore upload, and the image model rather
     # than on the first picture (a ~5 GB download on a fresh server).
     threading.Thread(target=get_embedder, daemon=True).start()
-    if IMAGE_PROVIDER != "hf":
+    if IMAGES_ENABLED and IMAGE_PROVIDER != "hf":
         threading.Thread(target=load_image_pipeline, daemon=True).start()
 
 
@@ -638,9 +755,31 @@ SERVER_OPTIONS = {
 }
 
 
+def create_server():
+    """The web server: the Gradio app at /, plus the plain paused page the idle guard sends tabs to.
+
+    Used for local runs and on Modal, so both serve exactly the same routes.
+    """
+    from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse
+
+    server = FastAPI()
+    # Declared before Gradio is mounted at /, so this route wins.
+    server.add_api_route(PAUSED_PATH, lambda: HTMLResponse(PAUSED_PAGE, headers={"Content-Security-Policy": PAUSED_PAGE_CSP}),
+                         methods=["GET"], include_in_schema=False)
+    return gr.mount_gradio_app(server, create_app().queue(), path="/", **SERVER_OPTIONS)
+
+
 def launch():
+    import os
+
+    import uvicorn
+
     start_background_tasks()
-    create_app().queue().launch(**SERVER_OPTIONS)
+    host = os.getenv("GRADIO_SERVER_NAME", "127.0.0.1")
+    port = int(os.getenv("GRADIO_SERVER_PORT", "7860"))
+    print(f"Running on http://{'localhost' if host == '127.0.0.1' else host}:{port}")
+    uvicorn.run(create_server(), host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import json
 import types
+from typing import ClassVar
 from unittest import mock
 
 import pytest
@@ -313,3 +314,152 @@ def test_local_generation_crash_is_reported_instead_of_hanging():
         raise RuntimeError("MPS backend out of memory")
     with pytest.raises(llm.StoryError, match="out of memory"):
         run_local(generate)
+
+
+class Chunk(dict):
+    """Like huggingface_hub's stream chunks: a dict whose keys are also attributes."""
+    __getattr__ = dict.get
+
+
+class UsageClient(FakeClient):
+    options: ClassVar[list] = []
+
+    def chat_completion(self, messages, model, extra_body=None, stream_options=None, **kwargs):
+        UsageClient.options.append(stream_options)
+        final = {"prompt_tokens": 900, "completion_tokens": 410, "total_tokens": 1310}
+        return iter([chunk("Once upon a time."), Chunk(choices=[], usage=final)])
+
+
+def test_groq_token_usage_is_requested_and_reported(groq):
+    usage, UsageClient.options = {}, []
+    with mock.patch("huggingface_hub.InferenceClient", UsageClient):
+        text = "".join(llm._stream_api([], 10, 0.5, primary="openai/gpt-oss-120b", usage=usage))
+    assert text == "Once upon a time."
+    assert UsageClient.options == [{"include_usage": True}]
+    assert usage == {"model": "gpt-oss-120b", "model_source": "requested",  # these fake chunks carry no model ID
+                     "prompt_tokens": 900, "completion_tokens": 410, "total_tokens": 1310}
+
+
+@pytest.mark.parametrize("found, expected", [
+    (Chunk(usage={"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}),
+     {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}),
+    (Chunk(x_groq={"usage": {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12, "queue_time": 0.1}}),
+     {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}),
+    (Chunk(usage=None), {}),
+    (types.SimpleNamespace(usage=None), {}),
+])
+def test_usage_is_read_from_either_field_and_nothing_else(found, expected):
+    assert llm.read_usage(found) == expected
+
+
+def test_analysis_usage_adds_up_both_calls_including_a_failed_one():
+    counts = iter([(600, 250), (200, 90)])
+
+    def fake_stream_chat(messages, usage=None, **options):
+        prompt, completion = next(counts)
+        usage.update(model="gpt-oss-20b", prompt_tokens=prompt, completion_tokens=completion,
+                     total_tokens=prompt + completion)
+        if prompt == 200:
+            raise llm.StoryError("timed out")  # the follow-up fails after spending tokens
+        yield json.dumps({"main_character": "Lira", "scene_characters": ["Lira"]})
+
+    usage = {}
+    with mock.patch.object(llm, "stream_chat", fake_stream_chat):
+        llm.analyze_chapter(CHAPTER, usage=usage)
+    assert usage == {"model": "gpt-oss-20b", "prompt_tokens": 800, "completion_tokens": 340, "total_tokens": 1140}
+
+
+def test_a_stalled_stream_fails_quickly_with_a_retryable_message(chat_server):
+    import time
+
+    chat_server.plans = [[(0, "Once upon"), (0, "STALL")]]
+    started = time.monotonic()
+    with pytest.raises(llm.StoryError, match="stopped responding"):
+        "".join(llm.stream_story([{"role": "user", "content": "A door"}], "Short"))
+    assert time.monotonic() - started < 3  # the 0.5 s gap limit, not the server's 5 s hold
+
+
+def test_the_limit_is_between_pieces_so_a_slow_steady_reply_is_never_cut_off(chat_server):
+    # 6 pieces 0.3 s apart: 1.8 s in all, over three times the 0.5 s limit, but no single gap exceeds it.
+    chat_server.plans = [[(0.3, f"{n}. ") for n in range(6)]]
+    assert "".join(llm.stream_story([{"role": "user", "content": "A door"}], "Short")) == "0. 1. 2. 3. 4. 5. "
+
+
+def test_story_and_analysis_calls_get_the_connect_and_gap_limits():
+    limits = llm.request_timeout()
+    assert (limits.connect, limits.read) == (llm.CONNECT_TIMEOUT_SECONDS, llm.STREAM_GAP_TIMEOUT_SECONDS) == (10, 60)
+    assert llm.request_timeout(llm.DESCRIBE_TIMEOUT_SECONDS) == 10  # the short follow-up keeps its own limit
+
+
+class ServedClient(FakeClient):
+    """Chunks that carry the model ID the provider says answered, like Groq's."""
+
+    served: ClassVar[dict] = {}
+
+    def chat_completion(self, messages, model, extra_body=None, **kwargs):
+        FakeClient.calls.append(model)
+        failure = FakeClient.failures.get(model)
+        if failure:
+            raise http_error(failure)
+        served = ServedClient.served.get(model)
+        return iter([Chunk(choices=[chunk("Once upon a time.").choices[0]], model=served),
+                     Chunk(choices=[], usage={"total_tokens": 9}, model=served)])
+
+
+def served_usage(failures, served):
+    usage = {}
+    FakeClient.failures, FakeClient.calls, ServedClient.served = failures, [], served
+    with mock.patch("huggingface_hub.InferenceClient", ServedClient):
+        "".join(llm._stream_api([], 10, 0.5, primary="openai/gpt-oss-120b", usage=usage))
+    return usage
+
+
+def test_the_logged_model_is_the_id_in_groqs_response_exactly_as_returned(groq):
+    usage = served_usage({}, {"openai/gpt-oss-120b": "openai/gpt-oss-120b"})
+    assert (usage["model"], usage["model_source"]) == ("openai/gpt-oss-120b", "response")
+
+
+def test_after_a_fallback_the_backup_models_response_id_is_logged(groq):
+    usage = served_usage({"openai/gpt-oss-120b": 429, "openai/gpt-oss-20b": 429},
+                         {"qwen/qwen3.8-27b": "qwen/qwen3.8-27b"})
+    assert FakeClient.calls == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+    assert (usage["model"], usage["model_source"]) == ("qwen/qwen3.8-27b", "response")
+
+
+def test_a_response_that_differs_from_the_request_is_logged_as_returned(groq):
+    # If the provider ever served something else under that name, the log shows what it said.
+    usage = served_usage({}, {"openai/gpt-oss-120b": "openai/gpt-oss-120b-2026-11"})
+    assert usage["model"] == "openai/gpt-oss-120b-2026-11"
+
+
+def test_without_a_response_id_the_requested_one_is_logged_and_marked_so(groq):
+    usage = served_usage({}, {})
+    assert (usage["model"], usage["model_source"]) == ("gpt-oss-120b", "requested")
+
+
+def test_analysis_totals_keep_the_model_source():
+    total = {}
+    llm.add_usage(total, {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 5})
+    llm.add_usage(total, {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 7})
+    assert total == {"model": "openai/gpt-oss-20b", "model_source": "response", "total_tokens": 12}
+
+
+class ClosingClient(FakeClient):
+    closed = 0
+
+    def close(self):
+        ClosingClient.closed += 1
+
+    def chat_completion(self, messages, model, extra_body=None, **kwargs):
+        return iter([chunk(f"{n} ") for n in range(100)])
+
+
+def test_the_client_is_closed_when_the_reader_stops_early_or_finishes():
+    ClosingClient.closed = 0
+    with mock.patch("huggingface_hub.InferenceClient", ClosingClient):
+        pieces = llm._stream_api([], 10, 0.5, token="t")
+        assert next(pieces) == "0 "
+        pieces.close()  # e.g. the chapter deadline
+        assert ClosingClient.closed == 1
+        assert "".join(llm._stream_api([], 10, 0.5, token="t")).startswith("0 1 2")
+        assert ClosingClient.closed == 2
