@@ -1,0 +1,70 @@
+{
+  "title": "The map with one door too many",
+  "premise": "Prince Aldric finds a map in his secret room that shows a door under the silent bell tower, a door no other map has ever shown.",
+  "genre": "Mystery",
+  "mood": "Hopeful",
+  "lore": [
+    "qasr-amun.md",
+    "veyra.md"
+  ],
+  "generated": "2026-11-30",
+  "models": {
+    "story": "gpt-oss-120b",
+    "analysis": "gpt-oss-20b",
+    "pictures": "sd-turbo"
+  },
+  "pre_generated": true,
+  "usage_log": [
+    {
+      "chapter": 1,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1384,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1199,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 2,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1965,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1337,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 3,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 2561,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1542,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    }
+  ],
+  "model_source": "requested",
+  "chapters": [
+    {
+      "direction": "",
+      "text": "Prince Aldric slipped the thin parchment from its hidden compartment and unfolded it beneath the flickering lamplight of the secret map room. The ink traced a narrow corridor that curled away from the palace library, threading beneath the silent bell tower and ending at a symbol he had never seen—a simple keyhole surrounded by spiraling vines. His heart quickened; the tower’s bells had not rung for a generation, their silence a reminder of the queen’s oath and the fragile hush that guarded the memory vessels.\n\nHe whispered the new route to his trusted friend, Maren, the palace’s youngest singer, who was humming a half‑remembered lullaby while polishing her lyre. “If we find this door, what could lie beyond?” she asked, eyes bright with curiosity. Aldric shrugged, feeling the weight of his own yearning for cartography more than any royal duty.\n\nThe pair slipped through the tapestry of his grandmother’s portrait, descending the stone stairs that smelled of dust and old parchment. The corridor opened into a vaulted space beneath the bell tower, where the air was cool and still, as if the world held its breath. A faint echo of a distant chime seemed to vibrate through the stone, though no bell moved.\n\nAt the far wall, a slab of glass shimmered faintly, its surface marred by tiny cracks. Aldric remembered the librarian’s warning: loud sounds could shatter a memory vessel. He lifted his hand, feeling the smoothness of the glass, and then, with a careful breath, sang a low hum that resonated through his chest. The note steadied the tremor in the glass, and a seam slipped open, revealing a narrow passage.\n\nMaren peered inside, her fingers trembling. “Do you think the Glass Hound watches there?” she wondered aloud, voice barely above the hum. Aldric’s gaze lingered on the darkness beyond, where a faint glow hinted at something forgotten. He stepped forward, the keyhole symbol suddenly pulsing on the map as if urging him onward. The tower’s silence seemed to deepen, promising a secret that had waited centuries to be uncovered.",
+      "image": "chapter_1.webp",
+      "alt": "Illustration: Prince Aldric hums softly, his voice steady, while Maren watches nervously as a cracked glass slab trembles and opens a hidden passage."
+    },
+    {
+      "direction": "Prince Aldric explores the passage",
+      "text": "The passage widened into a vaulted chamber whose walls were lined with stone shelves, each cradling a single, humming memory vessel. The air thrummed with faint chords, like a choir of ghosts singing in unison. Aldric felt the vibrations tickle his ears, urging him forward, while Maren’s green eyes darted from shelf to shelf, searching for a familiar refrain.\n\nA sudden clatter echoed from the far side, startling both. A figure emerged from the shadows, cloaked in a midnight‑blue mantle stitched with silver thread that glimmered like distant stars. He bowed low, his voice steady despite the humming around him. “Prince Aldric, I am Silas, keeper of the Whispering Vault. The queen sent word of your curiosity; I am here to ensure the vessels remain safe.”\n\nAldric tightened his grip on the map, the keyhole symbol still glowing faintly. “We didn’t expect anyone else down here. What is this place?”\n\nSilas gestured toward a large, oval stone at the chamber’s center, its surface etched with a spiral of vines that matched the keyhole on Aldric’s parchment. “This is the Heart of the Vault. It stores the kingdom’s oldest song, a melody that once bound the bell tower’s silence. If it is broken, the bells will never sound again.”\n\nMaren stepped closer, her lyre humming softly against her chest. “Can we hear it? Perhaps we could restore the bells.”\n\nSilas smiled, a thin line of relief crossing his face. “Only three singers may draw the song, and they must each offer a note the vault has never heard. I can guide you, but the risk is great—if the note fails, the vault will seal forever, trapping anyone inside.”\n\nAldric exchanged a glance with Maren, feeling the weight of his secret map room and the promise of a cartographer’s dream. “Then we’ll try. I’ll sing the map’s line, you’ll hum the lullaby, and Maren—”\n\nShe raised her lyre, a single chord rippling through the chamber, scattering the humming vessels like fireflies. “I’ll add a new verse, one I’ve never sung before.”\n\nSilas raised his hand, and the stone at the center began to pulse, its vines unfurling like a door. The air sharpened, and a thin sliver of light slipped through, beckoning them toward the unknown song that could either free the tower’s voice or lock them within forever.",
+      "image": "chapter_2.webp",
+      "alt": "Illustration: Aldric, Maren, and Silas stand before the oval stone Heart of the Vault, each holding a different musical instrument, as the stone pulses with light."
+    },
+    {
+      "direction": "Silas guides them to sing",
+      "text": "Silas stepped forward, his mantle catching the thin light and scattering it like shards of moonwater across the stone floor. “Listen,” he said, and a low, resonant hum rose from the Heart, a tone that seemed to echo from the very walls of the palace itself. “The vault will accept only a chord that has never brushed its vines. Each of you must reach beyond the songs you know.”\n\nHe placed a hand on Aldric’s shoulder, feeling the prince’s pulse quicken. “Your map is not just ink; it is a line of silence between two notes. When you hum that line, you will carve a new space for the vault to breathe.” Aldric closed his eyes, inhaling the scent of dust and old parchment, then let a soft, descending scale spill from his throat, each pitch sliding just a fraction lower than the Root he had mastered. The vault’s vines quivered, their leaves trembling like a startled bird.\n\nMaren lifted her lyre, its strings vibrating with a bright, unfamiliar trill. She sang a fragment of a lullaby she had never practiced, a melody that rose like sunrise over the river Seld, its notes spilling into the chamber and weaving through the humming vessels. The vessels responded with a gentle sigh, their glass bodies glowing a pale amber as if acknowledging the new thread.\n\nSilas, his voice deep and steady, added the final note—a chord that rose from the deepest part of his chest, a timbre that sounded like wind through the hollow caves. As his sound met the others, the stone at the center cracked open wider, revealing a narrow tunnel that pulsed with a warm, amber glow. From within, a faint scent of pine and river clay drifted outward, carrying a whisper of something ancient.\n\n“Beyond that tunnel lies the original bell’s heart,” Silas whispered, eyes gleaming. “But the path is guarded by Kessath’s kin, stone guardians who awaken to any discord.” A low rumble rolled through the chamber, and the vines on the vault recoiled, exposing a set of stone steps that descended into darkness.\n\nAldric felt a surge of resolve. “We must move quickly. The song has opened the way, but the silence will close it if we linger.” Maren tightened her grip on the lyre, her green eyes alight with both fear and hope. Silas lifted his mantle, revealing a small brass key etched with the same spiraling vines as the map.\n\nHe slipped the key into a recessed lock at the tunnel’s mouth. With a soft click, the entrance widened, and a cool draft brushed their faces, carrying with it a faint, distant chime—just a hint, as if the bells were already remembering their own voice. The trio stepped forward, the echo of their combined song lingering behind them, while the vault’s stone began to close, sealing the memory vessels once more.",
+      "image": "chapter_3.webp",
+      "alt": "Illustration: Silas steps forward, Aldric hums a descending scale, Maren lifts her lyre and sings a new lullaby, their voices echo through the stone chamber."
+    }
+  ]
+}

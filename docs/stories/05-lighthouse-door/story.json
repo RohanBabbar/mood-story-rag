@@ -1,0 +1,67 @@
+{
+  "title": "The door at the bottom of the sea",
+  "premise": "A lighthouse keeper finds a door at the bottom of the sea that wasn't there yesterday.",
+  "genre": "Fantasy",
+  "mood": "Eerie",
+  "lore": [],
+  "generated": "2026-11-30",
+  "models": {
+    "story": "gpt-oss-120b",
+    "analysis": "gpt-oss-20b + qwen3.8-27b",
+    "pictures": "sd-turbo"
+  },
+  "pre_generated": true,
+  "usage_log": [
+    {
+      "chapter": 1,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 762,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1166,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 2,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1316,
+      "analysis_model": "qwen3.8-27b",
+      "analysis_tokens": 1339,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    },
+    {
+      "chapter": 3,
+      "story_model": "gpt-oss-120b",
+      "story_tokens": 1849,
+      "analysis_model": "gpt-oss-20b",
+      "analysis_tokens": 1391,
+      "failed_attempts": 0,
+      "story_model_source": "requested",
+      "analysis_model_source": "requested"
+    }
+  ],
+  "model_source": "requested",
+  "chapters": [
+    {
+      "direction": "",
+      "text": "Mira, the lighthouse keeper, stared at the tide‑pocked stones as the sea withdrew, revealing a dark, iron‑bound door where only sand had lain yesterday. The wind carried a faint, metallic hum that seemed to rise from the hinge itself, and the lantern’s beam wavered, as if uneasy. She lifted a trembling hand, feeling the chill of water still clinging to the wood, and whispered, “What secrets do you keep beneath the waves?”\n\nA gull swooped low, its cry slicing the hush, then perched on the lantern’s iron rail, its eyes gleaming like polished onyx. “You shouldn’t open it,” the bird croaked, an odd, human timbre slipping through its feathers. Mira’s breath caught; the gull was no ordinary bird but the spirit of the old keeper, Alaric, bound to the coast after a storm long past.\n\nShe knelt, tracing the glyphs etched into the door—spirals that twisted like sea‑foam and a rune that pulsed faintly with blue light. “If this is a trap, I must know,” she said, her voice steadier than she felt. Behind her, the lighthouse’s great glass rotated, casting a slow, ghostly sweep across the water, revealing a shape beneath the surface: a leviathan silhouette, its eyes twin lanterns, watching.\n\nFrom the depths, a ripple rose, and a figure emerged, draped in kelp and moon‑silver armor. “I am Selene, guardian of the drowned kingdom,” the apparition announced, her voice echoing like distant tides. “The door opens only for those who carry the keeper’s oath.”\n\nMira’s heart hammered. “Then I will keep it,” she declared, stepping toward the threshold, feeling the cold iron bite into her palm. The water surged, swallowing the lighthouse’s beam, and the door creaked open, spilling a phosphorescent mist that curled around her boots. Something shifted in the air, a promise of hidden currents and ancient curses waiting to be unearthed.",
+      "image": "chapter_1.webp",
+      "alt": "Illustration: Mira kneels by the iron door, a gull perches on the lantern rail, Selene emerges from the mist."
+    },
+    {
+      "direction": "Mira opens the door",
+      "text": "Mira slipped through the yawning mouth, the phosphorescent mist clinging to her coat like ghost‑skin. The air inside pulsed with a low, resonant thrum, as if the stone itself breathed. Her lantern’s flame flickered, casting elongated shadows that writhed along the vaulted walls, each one shaped like a sea‑creature poised to strike.\n\nA sudden crack echoed, and the floor beneath her shifted, revealing a mosaic of shells that rearranged themselves into a map of the coastline. Tiny pearls glowed at the points where ships had vanished, forming a lattice of loss. From the darkness beyond the map, a thin, silver thread of water rose, coiling into a figure that hovered just above the stone.\n\n“Who summons the tide?” the figure asked, voice rippling like a distant surf. Its eyes were twin lanterns, but the face was smooth, featureless, save for a crown of kelp that pulsed with faint violet light.\n\nMira steadied herself, feeling the weight of Alaric’s lingering presence in the gull’s distant caw. “I am the keeper of the light. The door opened at my touch.”\n\nThe kelp‑crowned one inclined, and the mosaic shifted again, this time highlighting a cavern deeper within the earth, marked with a sigil she had never seen—a spiraled conch encircled by three stars. “You have entered the Maw of Whispers,” it whispered, and the water around it churned, pulling a slender, silver‑scaled creature from the walls. Its fins glimmered with runes that matched Selene’s armor, and it wrapped a delicate, translucent claw around Mira’s wrist.\n\n“Do not fear,” the creature hissed, “I am Neris, the tide‑weaver. The lantern you bear binds the night to the sea; I can guide you to the heart of the drowned kingdom, but only if you relinquish the oath you swore to the surface.”\n\nMira’s eyes widened. “What would you have of my oath?” she asked, the lantern’s glow trembling as the cavern seemed to inhale. Neris’s smile was a ripple of moonlight across black water, promising a path that might either free her or drown her forever.",
+      "image": "chapter_2.webp",
+      "alt": "Illustration: Mira stands on a shifting shell floor while a silver water spirit rises from the darkness."
+    },
+    {
+      "direction": "Mira breaks her oath and follows Neris into the deep.",
+      "text": "Mira felt the lantern’s flame shudder, then steadied as Neris’s claw tightened, a cool pressure that seemed to pulse with the tide itself. “I will—” she began, but the whisper of distant kelp sang louder, urging her to let go of the promise that tethered her to the world above.\n\n“The oath is a chain,” Neris murmured, her voice a glide of moon‑lit water. “Break it, and the currents will carry you where no keeper has ever walked.” The silver‑scaled creature lifted a hand, and a veil of brine rose from the floor, swirling into a tunnel of darkness that glowed faintly with bioluminescent algae.\n\nMira glanced back at the iron‑bound door, its hinges still humming with a mournful note, then turned her gaze forward. The tunnel widened, revealing a cavern whose walls were stitched together from living coral, each branch pulsing with a soft violet hue. In the center floated a throne of cracked shells, atop which rested a crown forged from black pearl and sea‑glass.\n\n“Sit,” Neris commanded, and Mira felt the weight of the oath slip from her shoulders like sand through fingers. The lantern’s light dimmed, its beam merging with the surrounding glow, and for a heartbeat the darkness seemed to breathe.\n\n“Your oath is broken,” said a voice that rose from the cavern’s depths, resonant as a whale’s song. Selene emerged from the shadows, her kelp armor dripping with phosphorescent droplets. “You have chosen the abyss, Mira. The drowned kingdom will claim you, but it will also give you its sight.”\n\nMira’s eyes widened as the crown’s surface reflected images of sunken cities, towering spires of coral, and a throne of bones beneath a violet sky. “What do you expect of me?” she asked, voice trembling like a tide‑kissed stone.\n\n“The heart of the kingdom beats beneath the Maw,” Selene replied, her hand hovering over the throne. “If you sit, you become the conduit, binding the surface and the deep. The lantern will no longer guide ships; it will guide souls.”\n\nA ripple of cold water brushed Mira’s cheek, and she felt the crown’s pull. She stepped forward, the silver claw slipping from her wrist, and placed her hand upon the throne. The cavern trembled, and the bioluminescent algae flared, casting shadows that danced like ghostly fish across the stone. In that moment, the Maw seemed to open wider, inviting her deeper into its unknowable depths.",
+      "image": "chapter_3.webp",
+      "alt": "Illustration: Mira holds the lantern as Neris, silver‑scaled water spirit, tightens a claw, and a brine veil rises, forming a dark tunnel."
+    }
+  ]
+}
